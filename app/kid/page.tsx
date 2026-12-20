@@ -1,28 +1,26 @@
 import Link from "next/link";
-import { cookies } from "next/headers";
 import { requireRole } from "@/lib/auth";
-import { getBalance, getEarnsSince, getMyEarnRequests, getMyOrders } from "@/lib/queries";
+import { db } from "@/lib/db";
+import { pendingCelebration } from "@/lib/celebrate";
+import type { AnyDb } from "@/lib/ledger";
+import { getBalance, getMyEarnRequests, getMyOrders } from "@/lib/queries";
 import { Celebration } from "@/components/KidEarn";
 
 export default async function KidHome() {
   const me = await requireRole("kid");
-  const seenRaw = (await cookies()).get(`rb_seen_${me.uid}`)?.value;
-  const seen = seenRaw ? new Date(seenRaw) : null;
   const [balance, requests, myOrders, fresh] = await Promise.all([
     getBalance(me.uid),
     getMyEarnRequests(me.uid),
     getMyOrders(me.uid),
-    seen && !isNaN(seen.getTime()) ? getEarnsSince(me.uid, seen) : Promise.resolve([]),
+    pendingCelebration(db() as unknown as AnyDb, me.uid),
   ]);
   const pending = requests.filter((r) => r.status === "pending").length;
   const rejected = requests.filter((r) => r.status === "rejected").length;
   const gifts = myOrders.filter((o) => o.status === "preparing").length;
-  // 축하를 본 시점: 새 적립이 있으면 그중 마지막, 없으면 지금
-  const seenAt = (fresh.at(-1)?.createdAt ?? new Date()).toISOString();
 
   return (
     <div className="flex flex-col gap-6">
-      <Celebration items={fresh} seenAt={seenAt} baselineOnly={!seen} />
+      <Celebration items={fresh} />
       {/* 가로 태블릿: 왼쪽 잔액·알림, 오른쪽 큰 버튼 두 개 */}
       <div className="flex flex-col gap-6 lg:grid lg:min-h-[calc(100dvh-8rem)] lg:grid-cols-[3fr_2fr] lg:items-stretch">
         <div className="flex flex-col gap-4">

@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "celebrated_until" timestamp with time zone;

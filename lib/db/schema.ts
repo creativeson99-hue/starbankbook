@@ -40,6 +40,8 @@ export const users = pgTable(
     balance: integer("balance").notNull().default(0),
     failedAttempts: integer("failed_attempts").notNull().default(0),
     lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    // 아이가 축하 화면으로 본 마지막 적립 시각(DB 값 그대로, 마이크로초). 기기와 상관없이 한 번만 축하한다.
+    celebratedUntil: timestamp("celebrated_until", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [

@@ -1,10 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { cookies } from "next/headers";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import * as ledger from "@/lib/ledger";
+import * as celebrate from "@/lib/celebrate";
 import type { FormState } from "@/lib/validation";
 
 const run = () => db() as unknown as ledger.AnyDb;
@@ -42,16 +42,10 @@ export async function cancelEarn(requestId: string): Promise<FormState> {
   return attempt(() => ledger.cancelEarn(run(), me, requestId), "신청을 취소했어요.");
 }
 
-/** 축하 화면을 본 시점을 기억한다(이 기기 기준). */
-export async function markCelebrated(seenAt: string) {
+/** 축하 화면을 닫으면 이 아이 계정에 "여기까지 봤다"를 남긴다(모든 기기 공통). */
+export async function markCelebrated(lastTxId: string) {
   const me = await requireRole("kid");
-  (await cookies()).set(`rb_seen_${me.uid}`, seenAt, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 60 * 60 * 24 * 365,
-  });
+  await celebrate.markCelebrated(run(), me.uid, lastTxId);
 }
 
 /* ---------- 부모 ---------- */

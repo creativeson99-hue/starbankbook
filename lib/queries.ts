@@ -112,17 +112,6 @@ export async function getTransactions(kidId: string, limit = 100) {
     .limit(limit);
 }
 
-/** 축하할 적립: since 이후에 들어온 earn 거래 */
-export async function getEarnsSince(kidId: string, since: Date) {
-  return db()
-    .select({ amount: starTransactions.amount, memo: starTransactions.memo, createdAt: starTransactions.createdAt })
-    .from(starTransactions)
-    .where(
-      and(eq(starTransactions.kidId, kidId), eq(starTransactions.type, "earn"), gt(starTransactions.createdAt, since)),
-    )
-    .orderBy(asc(starTransactions.createdAt));
-}
-
 export async function getKid(kidId: string, familyId: string) {
   const [kid] = await db()
     .select({ id: users.id, nickname: users.nickname, balance: users.balance })
