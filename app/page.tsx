@@ -8,7 +8,7 @@ export default function LoginPage() {
         <div className="text-6xl" aria-hidden>
           ⭐
         </div>
-        <h1 className="mt-2 text-3xl font-extrabold text-amber-600">리워드 통장</h1>
+        <h1 className="mt-2 text-3xl font-extrabold text-amber-600">별 통장</h1>
         <p className="mt-1 text-slate-500">열심히 한 만큼 별이 쌓여요</p>
       </header>
       <LoginForm />
