@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, eq, inArray } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 
 const { users, earnRequests, orders } = schema;
@@ -40,4 +40,22 @@ export async function getTodoCounts(familyId: string) {
       .where(and(inArray(orders.kidId, kidIds), eq(orders.status, "preparing"))),
   ]);
   return { pendingEarns: earn.n, preparingOrders: order.n };
+}
+
+const { rewardRules, products } = schema;
+
+export async function getRules(familyId: string, activeOnly = false) {
+  return db()
+    .select()
+    .from(rewardRules)
+    .where(activeOnly ? and(eq(rewardRules.familyId, familyId), eq(rewardRules.isActive, true)) : eq(rewardRules.familyId, familyId))
+    .orderBy(desc(rewardRules.isActive), asc(rewardRules.place), asc(rewardRules.stars), asc(rewardRules.createdAt));
+}
+
+export async function getProducts(familyId: string, activeOnly = false) {
+  return db()
+    .select()
+    .from(products)
+    .where(activeOnly ? and(eq(products.familyId, familyId), eq(products.isActive, true)) : eq(products.familyId, familyId))
+    .orderBy(desc(products.isActive), asc(products.price), asc(products.createdAt));
 }

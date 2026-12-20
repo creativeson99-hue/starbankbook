@@ -15,6 +15,7 @@ import {
 } from "@/lib/auth";
 import { nicknameKey, nicknameSchema, pinSchema, type FormState } from "@/lib/validation";
 import { isUniqueViolation } from "@/lib/db/errors";
+import { insertStarterProducts, insertStarterRules } from "@/lib/starter";
 
 const { users, families } = schema;
 
@@ -104,6 +105,9 @@ export async function signup(_prev: FormState, form: FormData): Promise<FormStat
           role: "admin",
         })
         .returning();
+      // 새 가족은 예시 적립 규칙·상품으로 시작한다. 부모가 고치거나 끌 수 있다.
+      await insertStarterRules(tx, family.id);
+      await insertStarterProducts(tx, family.id);
       return user;
     });
   } catch (e) {

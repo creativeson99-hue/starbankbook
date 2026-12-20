@@ -9,7 +9,7 @@ Next.js 16 (App Router) · Tailwind CSS 4 · Drizzle ORM · Neon Postgres · Ver
 | 주차 | 내용 | 상태 |
 | --- | --- | --- |
 | 1 | 프로젝트 세팅, DB 스키마, 가입·로그인·세션, 역할별 접근 제어 | 완료 |
-| 2 | 가족 관리(완료), 적립 규칙·상점 상품 관리 | 일부 |
+| 2 | 가족 관리, 적립 규칙·상점 상품 관리(아이콘·재고·예시), 아이 화면 목록 미리보기 | 완료 |
 | 3 | 적립 신청·승인, 원장 트랜잭션, 통장 내역 | 예정 |
 | 4 | 구매·전달 완료·거절 환불 | 예정 |
 | 5 | 아이용 UI 다듬기, 가족 테스트 | 예정 |
@@ -44,11 +44,12 @@ app/
   page.tsx, signup/        로그인(닉네임 + 숫자 키패드), 부모 가입
   kid/                     아이 화면 (홈 · 별 받기 · 상점 · 통장)
   admin/                   관리자 화면 (홈 · 가족 · 적립 규칙 · 상품 · 주문)
-  actions/                 서버 액션 (auth, family)
+  actions/                 서버 액션 (auth, family, catalog)
 lib/
   auth/                    인증 모듈. 정식 인증으로 바꿀 때 이 폴더만 교체
   db/                      Drizzle 스키마, Neon 클라이언트
   queries.ts               조회 함수
+  catalog.ts               장소·상품 아이콘 목록, 새 가족용 예시 규칙·상품
 proxy.ts                   로그인·역할별 화면 분기 (Next.js 16의 middleware)
 drizzle/                   SQL 마이그레이션
 ```
