@@ -124,3 +124,46 @@ export async function getKid(kidId: string, familyId: string) {
     .where(and(eq(users.id, kidId), eq(users.familyId, familyId), eq(users.role, "kid")));
   return kid ?? null;
 }
+
+/** 부모 화면: 우리 가족 주문. status를 주면 그 상태만 */
+export async function getFamilyOrders(familyId: string, status?: "preparing" | "delivered" | "rejected", limit = 50) {
+  return db()
+    .select({
+      id: orders.id,
+      kidName: users.nickname,
+      name: orders.nameSnapshot,
+      price: orders.priceSnapshot,
+      status: orders.status,
+      productIcon: products.icon,
+      createdAt: orders.createdAt,
+      decidedAt: orders.decidedAt,
+    })
+    .from(orders)
+    .innerJoin(users, eq(users.id, orders.kidId))
+    .innerJoin(products, eq(products.id, orders.productId))
+    .where(status ? and(eq(users.familyId, familyId), eq(orders.status, status)) : eq(users.familyId, familyId))
+    .orderBy(status === "preparing" ? asc(orders.createdAt) : desc(orders.createdAt))
+    .limit(limit);
+}
+
+/** 아이 화면: 선물 준비 중 + 최근 7일 안에 처리된 주문 */
+export async function getMyOrders(kidId: string) {
+  return db()
+    .select({
+      id: orders.id,
+      name: orders.nameSnapshot,
+      price: orders.priceSnapshot,
+      status: orders.status,
+      productIcon: products.icon,
+      createdAt: orders.createdAt,
+    })
+    .from(orders)
+    .innerJoin(products, eq(products.id, orders.productId))
+    .where(
+      and(
+        eq(orders.kidId, kidId),
+        or(eq(orders.status, "preparing"), gt(orders.decidedAt, sql`now() - interval '7 days'`)),
+      ),
+    )
+    .orderBy(desc(orders.createdAt));
+}

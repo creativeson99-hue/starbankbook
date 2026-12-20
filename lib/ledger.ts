@@ -5,7 +5,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "./db/schema";
 
-const { users, earnRequests, starTransactions, rewardRules } = schema;
+const { users, earnRequests, starTransactions, rewardRules, products, orders } = schema;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyDb = PgDatabase<PgQueryResultHKT, typeof schema, any>;
@@ -179,3 +179,78 @@ export async function adjust(db: AnyDb, admin: Actor, kidId: string, amount: num
   });
 }
 
+
+/* ---------- 상점 ---------- */
+
+/**
+ * 구매: 재고 차감 → 주문 생성(이름·가격 snapshot) → 별 차감을 한 트랜잭션으로.
+ * 별이 모자라거나 품절이면 전부 되돌린다.
+ */
+export async function purchase(db: AnyDb, kid: Actor, productId: string) {
+  return db.transaction(async (tx) => {
+    const t = tx as unknown as AnyDb;
+    const [product] = await t
+      .select()
+      .from(products)
+      .where(and(eq(products.id, productId), eq(products.familyId, kid.fid), eq(products.isActive, true)));
+    if (!product) throw new LedgerError("이 상품은 지금 살 수 없어요.");
+    if (product.stock !== null) {
+      const [left] = await t
+        .update(products)
+        .set({ stock: sql`${products.stock} - 1` })
+        .where(and(eq(products.id, product.id), sql`${products.stock} > 0`))
+        .returning({ stock: products.stock });
+      if (!left) throw new LedgerError("품절이에요.");
+    }
+    const [order] = await t
+      .insert(orders)
+      .values({ kidId: kid.uid, productId: product.id, nameSnapshot: product.name, priceSnapshot: product.price })
+      .returning();
+    await post(t, {
+      kidId: kid.uid,
+      type: "spend",
+      amount: -product.price,
+      memo: product.name,
+      createdBy: kid.uid,
+      orderId: order.id,
+    });
+    return order;
+  });
+}
+
+const orderInFamily = (fid: string) => sql`${orders.kidId} in (select id from users where family_id = ${fid})`;
+
+/** 부모가 실물을 건넸다. 별은 이미 빠졌으므로 상태만 바꾼다. */
+export async function deliverOrder(db: AnyDb, admin: Actor, orderId: string) {
+  const [o] = await db
+    .update(orders)
+    .set({ status: "delivered", decidedBy: admin.uid, decidedAt: sql`now()` })
+    .where(and(eq(orders.id, orderId), eq(orders.status, "preparing"), orderInFamily(admin.fid)))
+    .returning({ id: orders.id });
+  if (!o) throw new LedgerError("이미 처리됐거나 없는 주문이에요.");
+}
+
+/** 주문 거절: 별을 돌려주고(refund) 재고도 되돌린다. preparing → rejected로 바꾼 쪽만 환불한다. */
+export async function rejectOrder(db: AnyDb, admin: Actor, orderId: string) {
+  return db.transaction(async (tx) => {
+    const t = tx as unknown as AnyDb;
+    const [o] = await t
+      .update(orders)
+      .set({ status: "rejected", decidedBy: admin.uid, decidedAt: sql`now()` })
+      .where(and(eq(orders.id, orderId), eq(orders.status, "preparing"), orderInFamily(admin.fid)))
+      .returning();
+    if (!o) throw new LedgerError("이미 처리됐거나 없는 주문이에요.");
+    await t
+      .update(products)
+      .set({ stock: sql`${products.stock} + 1` })
+      .where(and(eq(products.id, o.productId), sql`${products.stock} is not null`));
+    return post(t, {
+      kidId: o.kidId,
+      type: "refund",
+      amount: o.priceSnapshot,
+      memo: `${o.nameSnapshot} 환불`,
+      createdBy: admin.uid,
+      orderId: o.id,
+    });
+  });
+}
