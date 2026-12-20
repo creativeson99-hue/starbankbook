@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, desc, eq, gt, inArray, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 
 const { users, earnRequests, orders } = schema;
@@ -56,7 +56,13 @@ export async function getProducts(familyId: string, activeOnly = false) {
   return db()
     .select()
     .from(products)
-    .where(activeOnly ? and(eq(products.familyId, familyId), eq(products.isActive, true)) : eq(products.familyId, familyId))
+    .where(
+      and(
+        eq(products.familyId, familyId),
+        isNull(products.deletedAt),
+        activeOnly ? eq(products.isActive, true) : undefined,
+      ),
+    )
     .orderBy(desc(products.isActive), asc(products.price), asc(products.createdAt));
 }
 

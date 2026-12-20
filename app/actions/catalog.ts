@@ -1,12 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, count, eq } from "drizzle-orm";
+import { and, count, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "@/lib/db";
 import { requireRole } from "@/lib/auth";
 import { PLACES, PRODUCT_ICONS } from "@/lib/catalog";
 import { insertStarterProducts, insertStarterRules } from "@/lib/starter";
+import * as ledger from "@/lib/ledger";
 import type { FormState } from "@/lib/validation";
 
 const { rewardRules, products } = schema;
@@ -104,7 +105,7 @@ export async function saveProduct(_prev: FormState, form: FormData): Promise<For
     const updated = await db()
       .update(products)
       .set(values)
-      .where(and(eq(products.id, id), eq(products.familyId, me.fid)))
+      .where(and(eq(products.id, id), eq(products.familyId, me.fid), isNull(products.deletedAt)))
       .returning({ id: products.id });
     if (!updated.length) return { error: "상품을 찾지 못했어요." };
   } else {
@@ -119,13 +120,29 @@ export async function setProductActive(id: string, active: boolean) {
   await db()
     .update(products)
     .set({ isActive: active })
-    .where(and(eq(products.id, id), eq(products.familyId, me.fid)));
+    .where(and(eq(products.id, id), eq(products.familyId, me.fid), isNull(products.deletedAt)));
   refresh();
 }
 
 export async function loadStarterProducts() {
   const me = await requireRole("admin");
-  const [{ n }] = await db().select({ n: count() }).from(products).where(eq(products.familyId, me.fid));
+  const [{ n }] = await db()
+    .select({ n: count() })
+    .from(products)
+    .where(and(eq(products.familyId, me.fid), isNull(products.deletedAt)));
   if (n === 0) await insertStarterProducts(db(), me.fid);
   refresh();
+}
+
+/** 상품 삭제: 주문 기록이 없으면 완전히, 있으면 숨김 처리 (lib/ledger.ts removeProduct) */
+export async function deleteProduct(id: string): Promise<FormState> {
+  const me = await requireRole("admin");
+  try {
+    const { name } = await ledger.removeProduct(db() as unknown as ledger.AnyDb, me, id);
+    refresh();
+    return { ok: `"${name}"을(를) 삭제했어요.` };
+  } catch (e) {
+    if (e instanceof ledger.LedgerError) return { error: e.message };
+    throw e;
+  }
 }
