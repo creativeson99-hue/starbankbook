@@ -1,5 +1,29 @@
-import { ComingSoon } from "@/components/ComingSoon";
+import { requireRole } from "@/lib/auth";
+import { getBalance, getMyEarnRequests, getTransactions } from "@/lib/queries";
+import { Bankbook } from "@/components/Bankbook";
 
-export default function Page() {
-  return <ComingSoon title="내 통장" week={3} />;
+export default async function KidBankbookPage() {
+  const me = await requireRole("kid");
+  const [balance, txs, requests] = await Promise.all([
+    getBalance(me.uid),
+    getTransactions(me.uid),
+    getMyEarnRequests(me.uid),
+  ]);
+  const pending = requests.filter((r) => r.status === "pending");
+  const waiting = pending.reduce((s, r) => s + r.starsSnapshot, 0);
+
+  return (
+    <div className="flex flex-col gap-5">
+      <header className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-amber-200">
+        <p className="text-slate-500">내 통장</p>
+        <p className="text-4xl font-extrabold text-amber-500">⭐ {balance.toLocaleString("ko-KR")}</p>
+        {pending.length > 0 && (
+          <p className="mt-1 text-sm text-slate-500">
+            확인 중인 신청 {pending.length}건 · 별 {waiting}개 들어올 예정
+          </p>
+        )}
+      </header>
+      <Bankbook items={txs} emptyText="아직 통장 내역이 없어요. 별을 받으면 여기에 적혀요!" />
+    </div>
+  );
 }

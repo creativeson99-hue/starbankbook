@@ -1,10 +1,16 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
-import { getFamilyMembers, getTodoCounts } from "@/lib/queries";
+import { getFamilyMembers, getPendingEarns, getTodoCounts } from "@/lib/queries";
+import { fmtDay, fmtTime } from "@/lib/format";
+import { PendingEarnItem } from "@/components/AdminEarn";
 
 export default async function AdminHome() {
   const me = await requireRole("admin");
-  const [members, todo] = await Promise.all([getFamilyMembers(me.fid), getTodoCounts(me.fid)]);
+  const [members, todo, pending] = await Promise.all([
+    getFamilyMembers(me.fid),
+    getTodoCounts(me.fid),
+    getPendingEarns(me.fid),
+  ]);
   const kids = members.filter((m) => m.role === "kid");
 
   return (
@@ -12,10 +18,30 @@ export default async function AdminHome() {
       <section>
         <h1 className="mb-3 text-lg font-bold">처리할 일</h1>
         <div className="grid grid-cols-2 gap-3">
-          <TodoCard label="적립 승인 대기" n={todo.pendingEarns} />
+          <TodoCard href="#earn-requests" label="적립 승인 대기" n={todo.pendingEarns} />
           <TodoCard href="/admin/orders" label="선물 준비 중" n={todo.preparingOrders} />
         </div>
       </section>
+      {pending.length > 0 && (
+        <section id="earn-requests">
+          <h2 className="mb-3 text-lg font-bold">적립 신청 ({pending.length})</h2>
+          <ul className="flex flex-col gap-3">
+            {pending.map((p) => (
+              <PendingEarnItem
+                key={p.id}
+                item={{
+                  id: p.id,
+                  kidName: p.kidName,
+                  title: p.title,
+                  stars: p.stars,
+                  memo: p.memo,
+                  when: `${fmtDay(p.createdAt)} ${fmtTime(p.createdAt)}`,
+                }}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
       <section>
         <h2 className="mb-3 text-lg font-bold">아이별 별 잔액</h2>
         {kids.length === 0 ? (
@@ -28,9 +54,13 @@ export default async function AdminHome() {
         ) : (
           <ul className="divide-y divide-slate-100 rounded-xl ring-1 ring-slate-200">
             {kids.map((k) => (
-              <li key={k.id} className="flex items-center justify-between px-4 py-3">
-                <span className="font-semibold">{k.nickname}</span>
-                <span className="font-bold text-amber-600">⭐ {k.balance.toLocaleString("ko-KR")}</span>
+              <li key={k.id}>
+                <Link href={`/admin/family/${k.id}`} className="flex items-center justify-between px-4 py-3">
+                  <span className="font-semibold">{k.nickname}</span>
+                  <span className="font-bold text-amber-600">
+                    ⭐ {k.balance.toLocaleString("ko-KR")} <span className="text-slate-400">›</span>
+                  </span>
+                </Link>
               </li>
             ))}
           </ul>

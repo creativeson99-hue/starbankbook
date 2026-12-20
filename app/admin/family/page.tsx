@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { requireRole } from "@/lib/auth";
 import { getFamilyMembers } from "@/lib/queries";
 import { AddMemberForm, ResetPinForm } from "@/components/FamilyForms";
@@ -25,7 +26,11 @@ export default async function FamilyPage() {
                     <span className="ml-1 rounded-full bg-rose-100 px-2 py-0.5 text-xs text-rose-700">잠김</span>
                   )}
                 </p>
-                {m.role === "kid" && <span className="font-bold text-amber-600">⭐ {m.balance}</span>}
+                {m.role === "kid" && (
+                  <Link href={`/admin/family/${m.id}`} className="font-bold text-amber-600">
+                    ⭐ {m.balance} · 통장 ›
+                  </Link>
+                )}
               </div>
               {m.id !== me.uid && <ResetPinForm userId={m.id} />}
             </li>
