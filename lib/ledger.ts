@@ -1,0 +1,181 @@
+// 별 통장 원장. 잔액을 바꾸는 모든 일은 여기 함수만 거친다.
+// 각 함수는 잔액 갱신과 거래 기록을 한 트랜잭션으로 묶는다.
+// DB 인스턴스를 인자로 받아 테스트(PGlite)에서도 같은 코드를 돌릴 수 있다.
+import { and, eq, sql } from "drizzle-orm";
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import * as schema from "./db/schema";
+
+const { users, earnRequests, starTransactions, rewardRules } = schema;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type AnyDb = PgDatabase<PgQueryResultHKT, typeof schema, any>;
+
+export class LedgerError extends Error {}
+
+type Actor = { uid: string; fid: string };
+
+/** 아이가 우리 가족인지 확인하고 돌려준다. */
+async function kidInFamily(db: AnyDb, kidId: string, familyId: string) {
+  const [kid] = await db
+    .select({ id: users.id, nickname: users.nickname })
+    .from(users)
+    .where(and(eq(users.id, kidId), eq(users.familyId, familyId), eq(users.role, "kid")));
+  if (!kid) throw new LedgerError("아이를 찾지 못했어요.");
+  return kid;
+}
+
+/** 잔액을 amount만큼 바꾸고 원장에 한 줄 남긴다. 반드시 트랜잭션 안에서 부른다. */
+async function post(
+  tx: AnyDb,
+  p: {
+    kidId: string;
+    type: "earn" | "spend" | "refund" | "adjust";
+    amount: number;
+    memo: string;
+    createdBy: string;
+    earnRequestId?: string;
+    orderId?: string;
+  },
+) {
+  // balance >= 0 조건을 WHERE에 넣어 동시 요청에도 음수가 되지 않게 한다(DB CHECK 제약이 2차 방어).
+  const [row] = await tx
+    .update(users)
+    .set({ balance: sql`${users.balance} + ${p.amount}` })
+    .where(and(eq(users.id, p.kidId), sql`${users.balance} + ${p.amount} >= 0`))
+    .returning({ balance: users.balance });
+  if (!row) throw new LedgerError("별이 모자라요.");
+  const [txRow] = await tx
+    .insert(starTransactions)
+    .values({
+      kidId: p.kidId,
+      type: p.type,
+      amount: p.amount,
+      balanceAfter: row.balance,
+      memo: p.memo,
+      createdBy: p.createdBy,
+      earnRequestId: p.earnRequestId,
+      orderId: p.orderId,
+    })
+    .returning();
+  return txRow;
+}
+
+/* ---------- 아이 ---------- */
+
+export async function requestEarn(db: AnyDb, kid: Actor, ruleId: string, memo: string) {
+  const [rule] = await db
+    .select()
+    .from(rewardRules)
+    .where(and(eq(rewardRules.id, ruleId), eq(rewardRules.familyId, kid.fid), eq(rewardRules.isActive, true)));
+  if (!rule) throw new LedgerError("이 규칙은 지금 쓸 수 없어요.");
+  const [req] = await db
+    .insert(earnRequests)
+    .values({
+      kidId: kid.uid,
+      ruleId: rule.id,
+      titleSnapshot: rule.title,
+      starsSnapshot: rule.stars,
+      memo: memo || null,
+    })
+    .returning();
+  return req;
+}
+
+/** 승인 대기 중인 자기 신청만 지울 수 있다. 아직 원장에 연결되지 않았으므로 지워도 기록이 깨지지 않는다. */
+export async function cancelEarn(db: AnyDb, kid: Actor, requestId: string) {
+  const gone = await db
+    .delete(earnRequests)
+    .where(and(eq(earnRequests.id, requestId), eq(earnRequests.kidId, kid.uid), eq(earnRequests.status, "pending")))
+    .returning({ id: earnRequests.id });
+  if (!gone.length) throw new LedgerError("이미 처리된 신청이에요.");
+}
+
+/* ---------- 부모 ---------- */
+
+/** 신청 승인: 상태를 pending → approved로 바꾼 쪽만 별을 넣는다(두 번 눌러도 한 번만 적립). */
+export async function approveEarn(db: AnyDb, admin: Actor, requestId: string) {
+  return db.transaction(async (tx) => {
+    const [req] = await tx
+      .update(earnRequests)
+      .set({ status: "approved", decidedBy: admin.uid, decidedAt: sql`now()` })
+      .where(
+        and(
+          eq(earnRequests.id, requestId),
+          eq(earnRequests.status, "pending"),
+          sql`${earnRequests.kidId} in (select id from users where family_id = ${admin.fid})`,
+        ),
+      )
+      .returning();
+    if (!req) throw new LedgerError("이미 처리됐거나 없는 신청이에요.");
+    return post(tx as unknown as AnyDb, {
+      kidId: req.kidId,
+      type: "earn",
+      amount: req.starsSnapshot,
+      memo: req.titleSnapshot,
+      createdBy: admin.uid,
+      earnRequestId: req.id,
+    });
+  });
+}
+
+export async function rejectEarn(db: AnyDb, admin: Actor, requestId: string, reason: string) {
+  const r = reason.trim();
+  if (!r) throw new LedgerError("거절 사유를 적어 주세요.");
+  if (r.length > 50) throw new LedgerError("사유는 50자까지예요.");
+  const [req] = await db
+    .update(earnRequests)
+    .set({ status: "rejected", rejectReason: r, decidedBy: admin.uid, decidedAt: sql`now()` })
+    .where(
+      and(
+        eq(earnRequests.id, requestId),
+        eq(earnRequests.status, "pending"),
+        sql`${earnRequests.kidId} in (select id from users where family_id = ${admin.fid})`,
+      ),
+    )
+    .returning({ id: earnRequests.id });
+  if (!req) throw new LedgerError("이미 처리됐거나 없는 신청이에요.");
+}
+
+/** 부모가 신청 없이 바로 적립. 규칙을 고르거나 이름·개수를 직접 쓴다. */
+export async function directEarn(
+  db: AnyDb,
+  admin: Actor,
+  kidId: string,
+  input: { ruleId?: string; title?: string; stars?: number },
+) {
+  await kidInFamily(db, kidId, admin.fid);
+  let title = input.title?.trim() ?? "";
+  let stars = input.stars ?? 0;
+  if (input.ruleId) {
+    const [rule] = await db
+      .select()
+      .from(rewardRules)
+      .where(and(eq(rewardRules.id, input.ruleId), eq(rewardRules.familyId, admin.fid)));
+    if (!rule) throw new LedgerError("규칙을 찾지 못했어요.");
+    title = rule.title;
+    stars = rule.stars;
+  }
+  if (!title) throw new LedgerError("무엇을 해서 주는 별인지 적어 주세요.");
+  if (!Number.isInteger(stars) || stars < 1 || stars > 1000) throw new LedgerError("별 개수는 1~1000 사이예요.");
+  return db.transaction((tx) =>
+    post(tx as unknown as AnyDb, { kidId, type: "earn", amount: stars, memo: title, createdBy: admin.uid }),
+  );
+}
+
+/** 잘못 준 별 바로잡기. amount는 +/− 모두 가능하지만 잔액이 0 아래로 내려갈 수 없다. */
+export async function adjust(db: AnyDb, admin: Actor, kidId: string, amount: number, memo: string) {
+  await kidInFamily(db, kidId, admin.fid);
+  const m = memo.trim();
+  if (!m) throw new LedgerError("왜 조정하는지 적어 주세요.");
+  if (!Number.isInteger(amount) || amount === 0 || Math.abs(amount) > 10000)
+    throw new LedgerError("조정할 별 개수를 확인해 주세요.");
+  return db.transaction(async (tx) => {
+    try {
+      return await post(tx as unknown as AnyDb, { kidId, type: "adjust", amount, memo: m, createdBy: admin.uid });
+    } catch (e) {
+      if (e instanceof LedgerError) throw new LedgerError("가진 별보다 많이 뺄 수 없어요.");
+      throw e;
+    }
+  });
+}
+

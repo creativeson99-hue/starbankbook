@@ -12,3 +12,16 @@ html {
 body {
   font-family: var(--font-sans);
 }
+
+/* 축하 화면: 위에서 떨어지는 별 */
+@keyframes rb-fall {
+  from { transform: translateY(-10vh) rotate(0deg); opacity: 1; }
+  to { transform: translateY(110vh) rotate(360deg); opacity: 0.2; }
+}
+.rb-star {
+  top: 0;
+  animation: rb-fall 2.2s ease-in forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rb-star { display: none; }
+}
