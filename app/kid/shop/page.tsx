@@ -1,10 +1,21 @@
 import { requireRole } from "@/lib/auth";
-import { getBalance, getProducts } from "@/lib/queries";
+import { getBalance, getMyOrders, getProducts } from "@/lib/queries";
 import { iconOf } from "@/lib/catalog";
+import { ShopCard } from "@/components/Shop";
+
+const STATUS = {
+  preparing: { label: "선물 준비 중", cls: "bg-amber-100 text-amber-800" },
+  delivered: { label: "받았어요", cls: "bg-emerald-100 text-emerald-800" },
+  rejected: { label: "취소됨 · 별 돌려받음", cls: "bg-slate-100 text-slate-600" },
+} as const;
 
 export default async function KidShopPage() {
   const me = await requireRole("kid");
-  const [items, balance] = await Promise.all([getProducts(me.fid, true), getBalance(me.uid)]);
+  const [items, balance, orders] = await Promise.all([
+    getProducts(me.fid, true),
+    getBalance(me.uid),
+    getMyOrders(me.uid),
+  ]);
 
   return (
     <div className="flex flex-col gap-5">
@@ -17,42 +28,47 @@ export default async function KidShopPage() {
           ⭐ {balance}
         </p>
       </header>
+
+      {orders.length > 0 && (
+        <section>
+          <h2 className="mb-2 text-lg font-bold">🎁 내가 산 것</h2>
+          <ul className="flex flex-col gap-2">
+            {orders.map((o) => (
+              <li key={o.id} className="flex items-center gap-3 rounded-2xl bg-white px-4 py-3 ring-1 ring-amber-200">
+                <span className="text-3xl" aria-hidden>
+                  {iconOf(o.productIcon)}
+                </span>
+                <span className="min-w-0 flex-1 font-semibold">{o.name}</span>
+                <span className={`shrink-0 rounded-full px-3 py-1 text-sm font-semibold ${STATUS[o.status].cls}`}>
+                  {STATUS[o.status].label}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {items.length === 0 && (
         <p className="rounded-2xl bg-white p-5 text-center text-slate-500 ring-1 ring-amber-200">
           엄마·아빠가 아직 상품을 올리지 않았어요.
         </p>
       )}
       <ul className="grid grid-cols-2 gap-3">
-        {items.map((p) => {
-          const soldOut = p.stock === 0;
-          const need = p.price - balance;
-          return (
-            <li
-              key={p.id}
-              className={`flex flex-col items-center gap-1 rounded-3xl bg-white p-4 text-center shadow-sm ring-1 ring-amber-200 ${
-                soldOut ? "opacity-50" : ""
-              }`}
-            >
-              <span className="text-5xl" aria-hidden>
-                {iconOf(p.icon)}
-              </span>
-              <span className="font-bold leading-snug">{p.name}</span>
-              {p.description && <span className="text-sm text-slate-500">{p.description}</span>}
-              <span className="mt-1 text-lg font-extrabold text-amber-500">⭐ {p.price}</span>
-              <span className="text-sm font-semibold">
-                {soldOut ? (
-                  <span className="text-rose-600">품절</span>
-                ) : need > 0 ? (
-                  <span className="text-slate-500">별 {need}개 더 모으면 살 수 있어요</span>
-                ) : (
-                  <span className="text-emerald-600">살 수 있어요!</span>
-                )}
-              </span>
-            </li>
-          );
-        })}
+        {items.map((p) => (
+          <ShopCard
+            key={p.id}
+            balance={balance}
+            item={{
+              id: p.id,
+              name: p.name,
+              price: p.price,
+              icon: iconOf(p.icon),
+              description: p.description,
+              stock: p.stock,
+            }}
+          />
+        ))}
       </ul>
-      <p className="rounded-2xl bg-amber-100 p-4 text-center text-amber-900">🚧 &ldquo;사기&rdquo; 버튼은 곧 생겨요.</p>
     </div>
   );
 }

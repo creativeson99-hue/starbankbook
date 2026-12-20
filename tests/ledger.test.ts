@@ -92,3 +92,66 @@ test("원장 합계와 잔액이 일치한다", async () => {
   const rows = await db.select().from(schema.starTransactions).where(eq(schema.starTransactions.kidId, kid));
   assert.equal(rows.reduce((s, r) => s + r.amount, 0), await balance(kid));
 });
+
+test("구매하면 별이 바로 빠지고 주문은 선물 준비 중이 된다", async () => {
+  const [p] = await db.insert(schema.products).values({ familyId: fam, name: "연필 세트", price: 30, stock: 2 }).returning();
+  const before = await balance(kid);
+  const o = await ledger.purchase(db, K(), p.id);
+  assert.equal(o.status, "preparing");
+  assert.equal(o.priceSnapshot, 30);
+  assert.equal(await balance(kid), before - 30);
+  const [left] = await db.select().from(schema.products).where(eq(schema.products.id, p.id));
+  assert.equal(left.stock, 1);
+});
+
+test("별이 모자라면 아무것도 바뀌지 않는다 (재고·주문 포함)", async () => {
+  const [p] = await db.insert(schema.products).values({ familyId: fam, name: "자전거", price: 99999, stock: 1 }).returning();
+  const before = await balance(kid);
+  await assert.rejects(ledger.purchase(db, K(), p.id), /모자라/);
+  assert.equal(await balance(kid), before);
+  const [same] = await db.select().from(schema.products).where(eq(schema.products.id, p.id));
+  assert.equal(same.stock, 1);
+  const os = await db.select().from(schema.orders).where(eq(schema.orders.productId, p.id));
+  assert.equal(os.length, 0);
+});
+
+test("품절·판매 중지·다른 가족 상품은 살 수 없다", async () => {
+  const [sold] = await db.insert(schema.products).values({ familyId: fam, name: "스티커", price: 1, stock: 0 }).returning();
+  const [off] = await db.insert(schema.products).values({ familyId: fam, name: "중지", price: 1, isActive: false }).returning();
+  const [other] = await db.insert(schema.products).values({ familyId: fam2, name: "남의 것", price: 1 }).returning();
+  await assert.rejects(ledger.purchase(db, K(), sold.id), /품절/);
+  await assert.rejects(ledger.purchase(db, K(), off.id), /살 수 없/);
+  await assert.rejects(ledger.purchase(db, K(), other.id), /살 수 없/);
+});
+
+test("전달 완료는 별을 건드리지 않고 한 번만 된다", async () => {
+  const [p] = await db.insert(schema.products).values({ familyId: fam, name: "아이스크림", price: 10 }).returning();
+  const o = await ledger.purchase(db, K(), p.id);
+  const before = await balance(kid);
+  await assert.rejects(ledger.deliverOrder(db, { uid: admin, fid: fam2 }, o.id), ledger.LedgerError);
+  await ledger.deliverOrder(db, A(), o.id);
+  await assert.rejects(ledger.deliverOrder(db, A(), o.id), ledger.LedgerError);
+  await assert.rejects(ledger.rejectOrder(db, A(), o.id), ledger.LedgerError);
+  assert.equal(await balance(kid), before);
+});
+
+test("거절하면 별과 재고가 돌아오고, 두 번 환불되지 않는다", async () => {
+  const [p] = await db.insert(schema.products).values({ familyId: fam, name: "책", price: 20, stock: 1 }).returning();
+  const before = await balance(kid);
+  const o = await ledger.purchase(db, K(), p.id);
+  // 판매 중 가격이 바뀌어도 환불은 산 가격으로
+  await db.update(schema.products).set({ price: 50 }).where(eq(schema.products.id, p.id));
+  const t = await ledger.rejectOrder(db, A(), o.id);
+  assert.equal(t.type, "refund");
+  assert.equal(t.amount, 20);
+  assert.equal(await balance(kid), before);
+  await assert.rejects(ledger.rejectOrder(db, A(), o.id), ledger.LedgerError);
+  assert.equal(await balance(kid), before);
+  const [back] = await db.select().from(schema.products).where(eq(schema.products.id, p.id));
+  assert.equal(back.stock, 1);
+});
+
+test("구매·환불 뒤에도 원장 합계와 잔액이 일치한다", async () => {
+  const rows = await db.select().from(schema.starTransactions).where(eq(schema.starTransactions.kidId, kid));
+  assert.equal(rows.reduce((s, r) => s + r.amount, 0), await balance(kid));
+});
