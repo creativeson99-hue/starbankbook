@@ -13,7 +13,7 @@ export default async function OrdersPage() {
   const done = recent.filter((o) => o.status !== "preparing");
 
   return (
-    <>
+    <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start lg:gap-8">
       <section>
         <h1 className="text-lg font-bold">선물 준비 중 ({preparing.length})</h1>
         <p className="mb-3 text-sm text-slate-500">
@@ -72,6 +72,6 @@ export default async function OrdersPage() {
           </ul>
         </section>
       )}
-    </>
+    </div>
   );
 }

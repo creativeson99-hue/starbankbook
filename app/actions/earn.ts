@@ -75,7 +75,7 @@ export async function directEarn(_prev: FormState, form: FormData): Promise<Form
   const input = ruleId
     ? { ruleId }
     : { title: String(form.get("title") ?? ""), stars: Number(form.get("stars") ?? 0) };
-  return attempt(() => ledger.directEarn(run(), me, String(form.get("kidId") ?? ""), input), "별을 넣었어요.");
+  return attempt(() => ledger.directEarn(run(), me, String(form.get("kidId") ?? ""), input), "별을 줬어요. 아이 통장에 바로 들어갔어요.");
 }
 
 export async function adjustStars(_prev: FormState, form: FormData): Promise<FormState> {
