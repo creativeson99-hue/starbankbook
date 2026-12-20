@@ -1,9 +1,11 @@
 "use client";
 
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { useActionState, useState, useSyncExternalStore, useTransition } from "react";
 import { cancelEarn, markCelebrated, requestEarn } from "@/app/actions/earn";
 import { FormMessage } from "./ui";
 import type { FormState } from "@/lib/validation";
+
+const noopSubscribe = () => () => {};
 
 /** 규칙 카드: 누르면 메모 칸과 신청 버튼이 열린다. 신청하면 완료 메시지를 보여 주고 닫힌다. */
 export function RuleRequestCard({ rule }: { rule: { id: string; title: string; stars: number } }) {
@@ -90,28 +92,35 @@ export function CancelRequestButton({ id }: { id: string }) {
   );
 }
 
-/** 새로 들어온 별을 한 번 축하한다. 닫으면 이 기기에서 본 것으로 기록한다. */
-export function Celebration({
-  items,
-  seenAt,
-  baselineOnly,
-}: {
-  items: { amount: number; memo: string | null }[];
-  seenAt: string;
-  baselineOnly?: boolean;
-}) {
-  const [open, setOpen] = useState(!baselineOnly && items.length > 0);
-
-  useEffect(() => {
-    // 처음 쓰는 기기: 지난 적립을 한꺼번에 축하하지 않도록 기준 시점만 남긴다.
-    if (baselineOnly) void markCelebrated(seenAt);
-  }, [baselineOnly, seenAt]);
+/**
+ * 새로 들어온 별을 한 번 축하한다. 닫으면 아이 계정에 기록해 다른 기기에서도 다시 뜨지 않는다.
+ * 같은 방문 안에서 화면이 다시 그려져도(탭 이동 후 돌아오기 등) 다시 열리지 않게 이 브라우저에도 기억한다.
+ */
+export function Celebration({ items }: { items: { id: string; amount: number; memo: string | null }[] }) {
+  const lastId = items.at(-1)?.id;
+  const [dismissed, setDismissed] = useState(false);
+  // 이 브라우저에서 이미 닫은 축하인지 (서버 렌더에서는 알 수 없으므로 null)
+  const seenHere = useSyncExternalStore(
+    noopSubscribe,
+    () => {
+      try {
+        return sessionStorage.getItem("rb_celebrated");
+      } catch {
+        return null;
+      }
+    },
+    () => null,
+  );
+  const open = !!lastId && !dismissed && seenHere !== lastId;
 
   if (!open) return null;
   const total = items.reduce((s, i) => s + i.amount, 0);
   const close = () => {
-    setOpen(false);
-    void markCelebrated(seenAt);
+    setDismissed(true);
+    try {
+      sessionStorage.setItem("rb_celebrated", lastId!);
+    } catch {}
+    void markCelebrated(lastId!);
   };
 
   return (

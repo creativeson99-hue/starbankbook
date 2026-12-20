@@ -15,6 +15,13 @@
       "when": 1797765306551,
       "tag": "0001_product_deleted_at",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797804721149,
+      "tag": "0002_celebrated_until",
+      "breakpoints": true
     }
   ]
 }
