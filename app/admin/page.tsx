@@ -1,15 +1,18 @@
 import Link from "next/link";
 import { requireRole } from "@/lib/auth";
-import { getFamilyMembers, getPendingEarns, getTodoCounts } from "@/lib/queries";
+import { getFamilyMembers, getFamilyOrders, getPendingEarns, getTodoCounts } from "@/lib/queries";
+import { iconOf } from "@/lib/catalog";
+import { OrderActions } from "@/components/Shop";
 import { fmtDay, fmtTime } from "@/lib/format";
 import { PendingEarnItem } from "@/components/AdminEarn";
 
 export default async function AdminHome() {
   const me = await requireRole("admin");
-  const [members, todo, pending] = await Promise.all([
+  const [members, todo, pending, gifts] = await Promise.all([
     getFamilyMembers(me.fid),
     getTodoCounts(me.fid),
     getPendingEarns(me.fid),
+    getFamilyOrders(me.fid, "preparing", 5),
   ]);
   const kids = members.filter((m) => m.role === "kid");
 
@@ -22,6 +25,9 @@ export default async function AdminHome() {
           <TodoCard href="/admin/orders" label="선물 준비 중" n={todo.preparingOrders} />
         </div>
       </section>
+      {pending.length === 0 && gifts.length === 0 && (
+        <p className="rounded-xl bg-emerald-50 p-4 text-emerald-800">지금 처리할 일이 없어요. 👍</p>
+      )}
       {pending.length > 0 && (
         <section id="earn-requests">
           <h2 className="mb-3 text-lg font-bold">적립 신청 ({pending.length})</h2>
@@ -38,6 +44,34 @@ export default async function AdminHome() {
                   when: `${fmtDay(p.createdAt)} ${fmtTime(p.createdAt)}`,
                 }}
               />
+            ))}
+          </ul>
+        </section>
+      )}
+      {gifts.length > 0 && (
+        <section>
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 className="text-lg font-bold">준비할 선물 ({todo.preparingOrders})</h2>
+            {todo.preparingOrders > gifts.length && (
+              <Link href="/admin/orders" className="text-sm text-amber-700">
+                모두 보기 ›
+              </Link>
+            )}
+          </div>
+          <ul className="flex flex-col gap-3">
+            {gifts.map((o) => (
+              <li key={o.id} className="rounded-xl p-4 ring-1 ring-slate-200">
+                <div className="flex items-center gap-3">
+                  <span className="text-3xl" aria-hidden>
+                    {iconOf(o.productIcon)}
+                  </span>
+                  <span className="min-w-0 flex-1 font-semibold">
+                    {o.kidName} · {o.name}
+                  </span>
+                  <span className="shrink-0 font-extrabold text-amber-600">⭐ {o.price}</span>
+                </div>
+                <OrderActions id={o.id} name={o.name} price={o.price} />
+              </li>
             ))}
           </ul>
         </section>
