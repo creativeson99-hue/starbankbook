@@ -1,0 +1,158 @@
+import {
+  pgTable,
+  pgEnum,
+  uuid,
+  text,
+  integer,
+  boolean,
+  timestamp,
+  index,
+  check,
+} from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+
+export const roleEnum = pgEnum("role", ["admin", "kid"]);
+export const placeEnum = pgEnum("place", ["school", "academy", "home"]);
+export const earnStatusEnum = pgEnum("earn_status", ["pending", "approved", "rejected"]);
+export const orderStatusEnum = pgEnum("order_status", ["preparing", "delivered", "rejected"]);
+export const txTypeEnum = pgEnum("tx_type", ["earn", "spend", "refund", "adjust"]);
+
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+
+export const families = pgTable("families", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  createdAt: createdAt(),
+});
+
+export const users = pgTable(
+  "users",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    familyId: uuid("family_id")
+      .notNull()
+      .references(() => families.id, { onDelete: "cascade" }),
+    nickname: text("nickname").notNull(),
+    // 중복 확인용: 앞뒤 공백 제거 + NFC + 소문자
+    nicknameKey: text("nickname_key").notNull().unique(),
+    pinHash: text("pin_hash").notNull(),
+    role: roleEnum("role").notNull(),
+    balance: integer("balance").notNull().default(0),
+    failedAttempts: integer("failed_attempts").notNull().default(0),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("users_family_idx").on(t.familyId),
+    check("users_balance_nonneg", sql`${t.balance} >= 0`),
+  ],
+);
+
+export const rewardRules = pgTable(
+  "reward_rules",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    familyId: uuid("family_id")
+      .notNull()
+      .references(() => families.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    place: placeEnum("place").notNull(),
+    stars: integer("stars").notNull(),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("rules_family_idx").on(t.familyId),
+    check("rules_stars_range", sql`${t.stars} between 1 and 1000`),
+  ],
+);
+
+export const earnRequests = pgTable(
+  "earn_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kidId: uuid("kid_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    ruleId: uuid("rule_id")
+      .notNull()
+      .references(() => rewardRules.id),
+    titleSnapshot: text("title_snapshot").notNull(),
+    starsSnapshot: integer("stars_snapshot").notNull(),
+    memo: text("memo"),
+    status: earnStatusEnum("status").notNull().default("pending"),
+    rejectReason: text("reject_reason"),
+    decidedBy: uuid("decided_by").references(() => users.id),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("earn_kid_status_idx").on(t.kidId, t.status)],
+);
+
+export const products = pgTable(
+  "products",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    familyId: uuid("family_id")
+      .notNull()
+      .references(() => families.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    price: integer("price").notNull(),
+    // 기본 아이콘 세트의 키 (예: "pencil", "toy")
+    icon: text("icon").notNull().default("gift"),
+    description: text("description"),
+    // null = 무제한
+    stock: integer("stock"),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("products_family_idx").on(t.familyId),
+    check("products_price_pos", sql`${t.price} > 0`),
+  ],
+);
+
+export const orders = pgTable(
+  "orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kidId: uuid("kid_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id),
+    nameSnapshot: text("name_snapshot").notNull(),
+    priceSnapshot: integer("price_snapshot").notNull(),
+    status: orderStatusEnum("status").notNull().default("preparing"),
+    decidedBy: uuid("decided_by").references(() => users.id),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("orders_kid_status_idx").on(t.kidId, t.status)],
+);
+
+// 통장 원장: 추가만 하고 수정·삭제하지 않는다.
+export const starTransactions = pgTable(
+  "star_transactions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kidId: uuid("kid_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: txTypeEnum("type").notNull(),
+    amount: integer("amount").notNull(),
+    balanceAfter: integer("balance_after").notNull(),
+    earnRequestId: uuid("earn_request_id").references(() => earnRequests.id),
+    orderId: uuid("order_id").references(() => orders.id),
+    memo: text("memo"),
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("tx_kid_created_idx").on(t.kidId, t.createdAt)],
+);
+
+export type User = typeof users.$inferSelect;
+export type Role = (typeof roleEnum.enumValues)[number];

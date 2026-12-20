@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+}
+
+/* 아이 화면 기준: 본문 18px */
+html {
+  font-size: 18px;
+}
+
+body {
+  font-family: var(--font-sans);
+}

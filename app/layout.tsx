@@ -1,0 +1,21 @@
+import type { Metadata, Viewport } from "next";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: "리워드 통장",
+  description: "열심히 한 만큼 별이 쌓이는 우리 가족 통장",
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#f59e0b",
+};
+
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html lang="ko" className="h-full antialiased">
+      <body className="flex min-h-full flex-col bg-amber-50 text-slate-800">{children}</body>
+    </html>
+  );
+}
