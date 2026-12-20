@@ -184,3 +184,37 @@ test("다른 가족의 상품은 삭제할 수 없다", async () => {
   const [p] = await db.insert(schema.products).values({ familyId: fam2, name: "남의 것", price: 5 }).returning();
   await assert.rejects(ledger.removeProduct(db, A(), p.id), /찾지 못/);
 });
+
+test("아이는 선물 준비 중인 자기 주문을 취소하고 별·재고를 돌려받는다", async () => {
+  const [p] = await db.insert(schema.products).values({ familyId: fam, name: "젤리", price: 7, stock: 2 }).returning();
+  const before = await balance(kid);
+  const o = await ledger.purchase(db, K(), p.id);
+  const t = await ledger.cancelOrder(db, K(), o.id);
+  assert.equal(t.type, "refund");
+  assert.equal(t.amount, 7);
+  assert.equal(await balance(kid), before);
+  const [row] = await db.select().from(schema.orders).where(eq(schema.orders.id, o.id));
+  assert.equal(row.status, "rejected");
+  assert.equal(row.decidedBy, kid);
+  const [prod] = await db.select().from(schema.products).where(eq(schema.products.id, p.id));
+  assert.equal(prod.stock, 2);
+  // 두 번 취소해도 한 번만 환불, 취소한 주문은 부모가 전달 완료할 수 없다
+  await assert.rejects(ledger.cancelOrder(db, K(), o.id), /취소할 수 없/);
+  await assert.rejects(ledger.deliverOrder(db, A(), o.id), ledger.LedgerError);
+  assert.equal(await balance(kid), before);
+});
+
+test("전달 완료된 주문과 다른 아이의 주문은 취소할 수 없다", async () => {
+  const [p] = await db.insert(schema.products).values({ familyId: fam, name: "풍선", price: 3 }).returning();
+  const done = await ledger.purchase(db, K(), p.id);
+  await ledger.deliverOrder(db, A(), done.id);
+  await assert.rejects(ledger.cancelOrder(db, K(), done.id), /취소할 수 없/);
+  const mine = await ledger.purchase(db, K(), p.id);
+  await assert.rejects(ledger.cancelOrder(db, { uid: otherKid, fid: fam2 }, mine.id), /취소할 수 없/);
+  await ledger.cancelOrder(db, K(), mine.id);
+});
+
+test("취소 뒤에도 원장 합계와 잔액이 일치한다", async () => {
+  const rows = await db.select().from(schema.starTransactions).where(eq(schema.starTransactions.kidId, kid));
+  assert.equal(rows.reduce((s, r) => s + r.amount, 0), await balance(kid));
+});
