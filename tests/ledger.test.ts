@@ -155,3 +155,32 @@ test("구매·환불 뒤에도 원장 합계와 잔액이 일치한다", async (
   const rows = await db.select().from(schema.starTransactions).where(eq(schema.starTransactions.kidId, kid));
   assert.equal(rows.reduce((s, r) => s + r.amount, 0), await balance(kid));
 });
+
+test("주문된 적 없는 상품은 완전히 지워진다", async () => {
+  const [p] = await db.insert(schema.products).values({ familyId: fam, name: "지울 것", price: 5 }).returning();
+  const r = await ledger.removeProduct(db, A(), p.id);
+  assert.equal(r.hardDeleted, true);
+  const left = await db.select().from(schema.products).where(eq(schema.products.id, p.id));
+  assert.equal(left.length, 0);
+});
+
+test("주문 기록이 있는 상품은 숨김 처리되고, 기록·처리는 그대로 된다", async () => {
+  const [p] = await db.insert(schema.products).values({ familyId: fam, name: "인기 상품", price: 5, stock: 3 }).returning();
+  const o = await ledger.purchase(db, K(), p.id);
+  const before = await balance(kid);
+  const r = await ledger.removeProduct(db, A(), p.id);
+  assert.equal(r.hardDeleted, false);
+  const [row] = await db.select().from(schema.products).where(eq(schema.products.id, p.id));
+  assert.ok(row.deletedAt);
+  assert.equal(row.isActive, false);
+  await assert.rejects(ledger.purchase(db, K(), p.id), /살 수 없/);
+  await assert.rejects(ledger.removeProduct(db, A(), p.id), /찾지 못/);
+  // 삭제 전에 들어온 주문도 거절·환불할 수 있다
+  await ledger.rejectOrder(db, A(), o.id);
+  assert.equal(await balance(kid), before + 5);
+});
+
+test("다른 가족의 상품은 삭제할 수 없다", async () => {
+  const [p] = await db.insert(schema.products).values({ familyId: fam2, name: "남의 것", price: 5 }).returning();
+  await assert.rejects(ledger.removeProduct(db, A(), p.id), /찾지 못/);
+});

@@ -1,7 +1,7 @@
 // 별 통장 원장. 잔액을 바꾸는 모든 일은 여기 함수만 거친다.
 // 각 함수는 잔액 갱신과 거래 기록을 한 트랜잭션으로 묶는다.
 // DB 인스턴스를 인자로 받아 테스트(PGlite)에서도 같은 코드를 돌릴 수 있다.
-import { and, eq, sql } from "drizzle-orm";
+import { and, count, eq, isNull, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "./db/schema";
 
@@ -192,7 +192,14 @@ export async function purchase(db: AnyDb, kid: Actor, productId: string) {
     const [product] = await t
       .select()
       .from(products)
-      .where(and(eq(products.id, productId), eq(products.familyId, kid.fid), eq(products.isActive, true)));
+      .where(
+        and(
+          eq(products.id, productId),
+          eq(products.familyId, kid.fid),
+          eq(products.isActive, true),
+          isNull(products.deletedAt),
+        ),
+      );
     if (!product) throw new LedgerError("이 상품은 지금 살 수 없어요.");
     if (product.stock !== null) {
       const [left] = await t
@@ -252,5 +259,24 @@ export async function rejectOrder(db: AnyDb, admin: Actor, orderId: string) {
       createdBy: admin.uid,
       orderId: o.id,
     });
+  });
+}
+
+/**
+ * 상품 삭제. 주문된 적이 없으면 행을 지우고,
+ * 주문 기록이 있으면 기록이 가리키는 상품을 지킬 수 있도록 삭제 시점만 남겨 숨긴다.
+ */
+export async function removeProduct(db: AnyDb, admin: Actor, productId: string) {
+  return db.transaction(async (tx) => {
+    const t = tx as unknown as AnyDb;
+    const [p] = await t
+      .select({ id: products.id, name: products.name })
+      .from(products)
+      .where(and(eq(products.id, productId), eq(products.familyId, admin.fid), isNull(products.deletedAt)));
+    if (!p) throw new LedgerError("상품을 찾지 못했어요.");
+    const [{ n }] = await t.select({ n: count() }).from(orders).where(eq(orders.productId, p.id));
+    if (n === 0) await t.delete(products).where(eq(products.id, p.id));
+    else await t.update(products).set({ deletedAt: sql`now()`, isActive: false }).where(eq(products.id, p.id));
+    return { name: p.name, hardDeleted: n === 0 };
   });
 }

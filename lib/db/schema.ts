@@ -104,6 +104,8 @@ export const products = pgTable(
     // null = 무제한
     stock: integer("stock"),
     isActive: boolean("is_active").notNull().default(true),
+    // 주문 기록이 있는 상품은 지우지 않고 삭제 시점을 남겨 목록에서 숨긴다.
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [

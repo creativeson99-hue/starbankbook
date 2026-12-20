@@ -2,7 +2,7 @@ import { requireRole } from "@/lib/auth";
 import { getProducts } from "@/lib/queries";
 import { iconOf } from "@/lib/catalog";
 import { ProductForm } from "@/components/CatalogForms";
-import { ActiveToggle, StarterButton } from "@/components/CatalogButtons";
+import { ActiveToggle, DeleteProductButton, StarterButton } from "@/components/CatalogButtons";
 
 export default async function ProductsPage() {
   const me = await requireRole("admin");
@@ -45,6 +45,12 @@ export default async function ProductsPage() {
                     <div className="flex items-center justify-between">
                       <span className="text-sm text-slate-500">상점에 보이기</span>
                       <ActiveToggle kind="product" id={p.id} active={p.isActive} />
+                    </div>
+                    <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+                      <span className="text-sm text-slate-500">
+                        잠깐 내리려면 &ldquo;판매 중지&rdquo;, 다시 안 팔 거면 삭제
+                      </span>
+                      <DeleteProductButton id={p.id} name={p.name} />
                     </div>
                   </div>
                 </details>
