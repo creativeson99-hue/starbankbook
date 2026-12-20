@@ -17,6 +17,7 @@ export default async function KidEarnPage() {
         <p className="text-slate-500">해낸 일을 누르고 신청하세요!</p>
       </header>
 
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start empty:hidden">
       {pending.length > 0 && (
         <section>
           <h2 className="mb-2 text-lg font-bold">⏳ 엄마·아빠가 확인하고 있어요</h2>
@@ -48,11 +49,15 @@ export default async function KidEarnPage() {
         </section>
       )}
 
+      </div>
+
       {rules.length === 0 && (
         <p className="rounded-2xl bg-white p-5 text-center text-slate-500 ring-1 ring-amber-200">
           엄마·아빠가 아직 규칙을 만들지 않았어요.
         </p>
       )}
+      {/* 가로 태블릿: 학교·학원·집을 세 칸으로 */}
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-3 lg:items-start lg:gap-5">
       {PLACES.map((place) => {
         const list = rules.filter((r) => r.place === place.key);
         if (!list.length) return null;
@@ -70,6 +75,7 @@ export default async function KidEarnPage() {
           </section>
         );
       })}
+      </div>
     </div>
   );
 }

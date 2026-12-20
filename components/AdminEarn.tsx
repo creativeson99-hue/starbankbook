@@ -88,14 +88,50 @@ export function PendingEarnItem({ item }: { item: Pending }) {
   );
 }
 
-/** 신청 없이 바로 적립: 규칙을 고르거나 직접 입력 */
-export function DirectEarnForm({ kidId, rules }: { kidId: string; rules: { id: string; title: string; stars: number }[] }) {
+/**
+ * 신청 없이 바로 적립: 규칙을 고르거나 직접 입력.
+ * kidId를 주면 그 아이에게, kids를 주면 아이를 고르게 한다(관리자 홈).
+ */
+export function DirectEarnForm({
+  kidId,
+  kids,
+  rules,
+}: {
+  kidId?: string;
+  kids?: { id: string; nickname: string }[];
+  rules: { id: string; title: string; stars: number }[];
+}) {
   const [state, action] = useActionState(directEarn, undefined);
   const [ruleId, setRuleId] = useState(rules[0]?.id ?? "");
+  const [who, setWho] = useState(kidId ?? kids?.[0]?.id ?? "");
   return (
     <form action={action} className="flex flex-col gap-2" key={state?.ok}>
-      <input type="hidden" name="kidId" value={kidId} />
-      <select name="ruleId" value={ruleId} onChange={(e) => setRuleId(e.target.value)} className={small}>
+      <input type="hidden" name="kidId" value={who} />
+      {kids && kids.length > 1 && (
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="누구에게">
+          {kids.map((k) => (
+            <button
+              key={k.id}
+              type="button"
+              role="radio"
+              aria-checked={who === k.id}
+              onClick={() => setWho(k.id)}
+              className={`min-h-11 rounded-full px-4 font-semibold ${
+                who === k.id ? "bg-amber-500 text-white" : "bg-slate-100 text-slate-700"
+              }`}
+            >
+              {k.nickname}
+            </button>
+          ))}
+        </div>
+      )}
+      <select
+        name="ruleId"
+        value={ruleId}
+        onChange={(e) => setRuleId(e.target.value)}
+        aria-label="무엇을 해서"
+        className={small}
+      >
         {rules.map((r) => (
           <option key={r.id} value={r.id}>
             {r.title} (별 {r.stars})
@@ -110,7 +146,9 @@ export function DirectEarnForm({ kidId, rules }: { kidId: string; rules: { id: s
         </div>
       )}
       <FormMessage state={state} />
-      <SubmitButton className="min-h-11 text-base">별 넣기</SubmitButton>
+      <SubmitButton className="min-h-11 text-base">
+        {kids && kids.length > 1 ? `${kids.find((k) => k.id === who)?.nickname ?? ""}에게 별 주기` : "별 주기"}
+      </SubmitButton>
     </form>
   );
 }

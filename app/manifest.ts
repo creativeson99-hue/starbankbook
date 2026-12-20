@@ -9,7 +9,8 @@ export default function manifest(): MetadataRoute.Manifest {
     lang: "ko",
     start_url: "/",
     display: "standalone",
-    orientation: "portrait",
+    // 폰은 세로, 태블릿은 가로로도 쓸 수 있게 방향을 고정하지 않는다.
+    orientation: "any",
     background_color: "#fffbeb",
     theme_color: "#f59e0b",
     icons: [

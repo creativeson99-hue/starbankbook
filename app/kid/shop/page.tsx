@@ -32,7 +32,7 @@ export default async function KidShopPage() {
       {orders.length > 0 && (
         <section>
           <h2 className="mb-2 text-lg font-bold">🎁 내가 산 것</h2>
-          <ul className="flex flex-col gap-2">
+          <ul className="flex flex-col gap-2 lg:grid lg:grid-cols-2">
             {orders.map((o) => (
               <li key={o.id} className="flex items-center gap-3 rounded-2xl bg-white px-4 py-3 ring-1 ring-amber-200">
                 <span className="text-3xl" aria-hidden>
@@ -53,7 +53,7 @@ export default async function KidShopPage() {
           엄마·아빠가 아직 상품을 올리지 않았어요.
         </p>
       )}
-      <ul className="grid grid-cols-2 gap-3">
+      <ul className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4 lg:gap-4">
         {items.map((p) => (
           <ShopCard
             key={p.id}

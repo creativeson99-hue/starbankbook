@@ -9,7 +9,7 @@ export default async function RulesPage() {
   const rules = await getRules(me.fid);
 
   return (
-    <>
+    <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-8">
       <section>
         <h1 className="text-lg font-bold">적립 규칙</h1>
         <p className="mb-3 text-sm text-slate-500">
@@ -56,10 +56,10 @@ export default async function RulesPage() {
           </ul>
         )}
       </section>
-      <section className="rounded-xl bg-amber-50 p-4 ring-1 ring-amber-200">
+      <section className="rounded-xl bg-amber-50 p-4 ring-1 ring-amber-200 lg:sticky lg:top-8">
         <h2 className="mb-3 font-bold">새 규칙 만들기</h2>
         <RuleForm />
       </section>
-    </>
+    </div>
   );
 }
