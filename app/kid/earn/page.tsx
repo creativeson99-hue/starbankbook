@@ -11,12 +11,14 @@ export default async function KidEarnPage() {
   const rejected = requests.filter((r) => r.status === "rejected");
 
   return (
-    <div className="flex flex-col gap-6">
-      <header>
+    <div className="flex h-full flex-col gap-3">
+      <header className="shrink-0">
         <h1 className="text-2xl font-extrabold">별 받기</h1>
         <p className="text-slate-500">해낸 일을 누르고 신청하세요!</p>
       </header>
 
+      {/* 제목은 고정, 신청 목록과 규칙만 스크롤 */}
+      <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto overscroll-contain px-1 pb-1">
       <div className="flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start empty:hidden">
       {pending.length > 0 && (
         <section>
@@ -75,6 +77,7 @@ export default async function KidEarnPage() {
           </section>
         );
       })}
+      </div>
       </div>
     </div>
   );

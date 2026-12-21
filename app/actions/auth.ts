@@ -65,7 +65,8 @@ export async function login(_prev: FormState, form: FormData): Promise<FormState
     await db().update(users).set({ failedAttempts: 0, lockedUntil: null }).where(eq(users.id, user.id));
   }
 
-  await startSession({ uid: user.id, fid: user.familyId, role: user.role, nick: user.nickname });
+  const remember = form.get("remember") === "on";
+  await startSession({ uid: user.id, fid: user.familyId, role: user.role, nick: user.nickname }, remember);
   redirect(homeFor(user.role));
 }
 
