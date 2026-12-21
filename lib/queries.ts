@@ -132,6 +132,8 @@ export async function getFamilyOrders(familyId: string, status?: "preparing" | "
       productIcon: products.icon,
       createdAt: orders.createdAt,
       decidedAt: orders.decidedAt,
+      // 처리한 사람이 아이 자신이면 아이가 취소한 주문
+      byKid: sql<boolean>`${orders.decidedBy} = ${orders.kidId}`,
     })
     .from(orders)
     .innerJoin(users, eq(users.id, orders.kidId))
@@ -151,6 +153,7 @@ export async function getMyOrders(kidId: string) {
       status: orders.status,
       productIcon: products.icon,
       createdAt: orders.createdAt,
+      byKid: sql<boolean>`${orders.decidedBy} = ${orders.kidId}`,
     })
     .from(orders)
     .innerJoin(products, eq(products.id, orders.productId))

@@ -61,7 +61,7 @@ export default async function OrdersPage() {
                   </span>
                   <span className="text-sm text-slate-500">
                     {o.decidedAt ? fmtDay(o.decidedAt) : fmtDay(o.createdAt)} ·{" "}
-                    {o.status === "delivered" ? "전달 완료" : `거절 · 별 ${o.price}개 환불`}
+                    {o.status === "delivered" ? "전달 완료" : o.byKid ? `아이가 취소 · 별 ${o.price}개 환불` : `거절 · 별 ${o.price}개 환불`}
                   </span>
                 </span>
                 <span className={o.status === "delivered" ? "text-emerald-600" : "text-slate-400"}>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { buy, deliverOrder, rejectOrder } from "@/app/actions/shop";
+import { buy, cancelOrder, deliverOrder, rejectOrder } from "@/app/actions/shop";
 import { FormMessage } from "./ui";
 import type { FormState } from "@/lib/validation";
 
@@ -139,5 +139,27 @@ export function OrderActions({ id, name, price }: { id: string; name: string; pr
       </div>
       <FormMessage state={result} />
     </div>
+  );
+}
+
+/** 아이: 선물 준비 중인 주문 취소 (별·재고 환불) */
+export function CancelOrderButton({ id, name, price }: { id: string; name: string; price: number }) {
+  const [pending, start] = useTransition();
+  const [result, setResult] = useState<FormState>();
+  return (
+    <span className="flex shrink-0 flex-col items-end">
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => {
+          if (window.confirm(`"${name}" 사기를 취소할까요?\n별 ${price}개를 돌려받아요.`))
+            start(async () => setResult(await cancelOrder(id)));
+        }}
+        className="min-h-10 rounded-full bg-slate-100 px-3 text-sm font-semibold text-slate-600 disabled:opacity-50"
+      >
+        {pending ? "…" : "취소"}
+      </button>
+      {result?.error && <span className="mt-1 max-w-40 text-right text-xs text-rose-600">{result.error}</span>}
+    </span>
   );
 }

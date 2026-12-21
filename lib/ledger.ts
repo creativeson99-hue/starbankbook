@@ -263,6 +263,35 @@ export async function rejectOrder(db: AnyDb, admin: Actor, orderId: string) {
 }
 
 /**
+ * 아이가 선물 준비 중인 주문을 취소: 별과 재고를 돌려준다.
+ * 상태는 rejected, 처리한 사람(decided_by)은 아이 자신 → 부모가 거절한 것과 구분된다.
+ * preparing일 때만 되므로 부모가 이미 전달 완료·거절했으면 취소되지 않는다.
+ */
+export async function cancelOrder(db: AnyDb, kid: Actor, orderId: string) {
+  return db.transaction(async (tx) => {
+    const t = tx as unknown as AnyDb;
+    const [o] = await t
+      .update(orders)
+      .set({ status: "rejected", decidedBy: kid.uid, decidedAt: sql`now()` })
+      .where(and(eq(orders.id, orderId), eq(orders.kidId, kid.uid), eq(orders.status, "preparing")))
+      .returning();
+    if (!o) throw new LedgerError("이미 엄마·아빠가 처리한 주문이라 취소할 수 없어요.");
+    await t
+      .update(products)
+      .set({ stock: sql`${products.stock} + 1` })
+      .where(and(eq(products.id, o.productId), sql`${products.stock} is not null`));
+    return post(t, {
+      kidId: kid.uid,
+      type: "refund",
+      amount: o.priceSnapshot,
+      memo: `${o.nameSnapshot} 취소`,
+      createdBy: kid.uid,
+      orderId: o.id,
+    });
+  });
+}
+
+/**
  * 상품 삭제. 주문된 적이 없으면 행을 지우고,
  * 주문 기록이 있으면 기록이 가리키는 상품을 지킬 수 있도록 삭제 시점만 남겨 숨긴다.
  */

@@ -1,13 +1,16 @@
 import { requireRole } from "@/lib/auth";
 import { getBalance, getMyOrders, getProducts } from "@/lib/queries";
 import { iconOf } from "@/lib/catalog";
-import { ShopCard } from "@/components/Shop";
+import { CancelOrderButton, ShopCard } from "@/components/Shop";
 
 const STATUS = {
   preparing: { label: "선물 준비 중", cls: "bg-amber-100 text-amber-800" },
   delivered: { label: "받았어요", cls: "bg-emerald-100 text-emerald-800" },
   rejected: { label: "취소됨 · 별 돌려받음", cls: "bg-slate-100 text-slate-600" },
 } as const;
+
+const statusLabel = (o: { status: keyof typeof STATUS; byKid: boolean | null }) =>
+  o.status === "rejected" ? (o.byKid ? "내가 취소 · 별 돌려받음" : "엄마·아빠가 취소 · 별 돌려받음") : STATUS[o.status].label;
 
 export default async function KidShopPage() {
   const me = await requireRole("kid");
@@ -38,10 +41,15 @@ export default async function KidShopPage() {
                 <span className="text-3xl" aria-hidden>
                   {iconOf(o.productIcon)}
                 </span>
-                <span className="min-w-0 flex-1 font-semibold">{o.name}</span>
-                <span className={`shrink-0 rounded-full px-3 py-1 text-sm font-semibold ${STATUS[o.status].cls}`}>
-                  {STATUS[o.status].label}
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{o.name}</span>
+                  <span
+                    className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-sm font-semibold ${STATUS[o.status].cls}`}
+                  >
+                    {statusLabel(o)}
+                  </span>
                 </span>
+                {o.status === "preparing" && <CancelOrderButton id={o.id} name={o.name} price={o.price} />}
               </li>
             ))}
           </ul>

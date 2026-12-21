@@ -30,6 +30,12 @@ export async function buy(productId: string): Promise<FormState> {
   return attempt(() => ledger.purchase(run(), me, productId), "샀어요! 엄마·아빠가 선물을 준비할 거예요.");
 }
 
+/** 아이가 선물 준비 중인 주문을 취소한다(별·재고 환불). */
+export async function cancelOrder(orderId: string): Promise<FormState> {
+  const me = await requireRole("kid");
+  return attempt(() => ledger.cancelOrder(run(), me, orderId), "취소했어요. 별을 돌려받았어요.");
+}
+
 export async function deliverOrder(orderId: string): Promise<FormState> {
   const me = await requireRole("admin");
   return attempt(() => ledger.deliverOrder(run(), me, orderId), "전달 완료로 바꿨어요.");
