@@ -21,8 +21,8 @@ export default async function KidShopPage() {
   ]);
 
   return (
-    <div className="flex flex-col gap-5">
-      <header className="flex items-end justify-between">
+    <div className="flex h-full flex-col gap-3">
+      <header className="flex shrink-0 items-end justify-between">
         <div>
           <h1 className="text-2xl font-extrabold">별 상점</h1>
           <p className="text-slate-500">모은 별로 무엇을 살까요?</p>
@@ -32,6 +32,8 @@ export default async function KidShopPage() {
         </p>
       </header>
 
+      {/* 제목·잔액은 고정, 내가 산 것과 상품만 스크롤 */}
+      <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-1 pb-1">
       {orders.length > 0 && (
         <section>
           <h2 className="mb-2 text-lg font-bold">🎁 내가 산 것</h2>
@@ -77,6 +79,7 @@ export default async function KidShopPage() {
           />
         ))}
       </ul>
+      </div>
     </div>
   );
 }

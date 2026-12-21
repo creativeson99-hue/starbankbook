@@ -2,13 +2,20 @@
 import { SignJWT, jwtVerify } from "jose";
 
 export const SESSION_COOKIE = "rb_session";
-export const SESSION_MAX_AGE = 60 * 60 * 24 * 30; // 30일
+/** 자동 로그인: 30일, 쓰는 동안 계속 연장 */
+export const REMEMBER_MAX_AGE = 60 * 60 * 24 * 30;
+/** 자동 로그인 안 함: 브라우저를 닫으면 끝(쿠키에 기한 없음), 늦어도 12시간 */
+export const SHORT_MAX_AGE = 60 * 60 * 12;
+/** 자동 로그인 세션은 발급 후 하루가 지나면 다음 방문 때 새로 발급(30일 연장) */
+export const RENEW_AFTER = 60 * 60 * 24;
 
 export type SessionPayload = {
   uid: string;
   fid: string;
   role: "admin" | "kid";
   nick: string;
+  /** 자동 로그인 여부 */
+  rem?: boolean;
 };
 
 function secret() {
@@ -18,20 +25,33 @@ function secret() {
 }
 
 export async function signSession(p: SessionPayload) {
-  return new SignJWT(p)
+  return new SignJWT({ ...p, rem: !!p.rem })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuedAt()
-    .setExpirationTime(`${SESSION_MAX_AGE}s`)
+    .setExpirationTime(`${p.rem ? REMEMBER_MAX_AGE : SHORT_MAX_AGE}s`)
     .sign(secret());
 }
 
-export async function verifySession(token: string | undefined): Promise<SessionPayload | null> {
+/** 쿠키 옵션: 자동 로그인이면 30일 유지, 아니면 브라우저를 닫을 때 지워지는 쿠키 */
+export function cookieOptions(rem: boolean) {
+  return {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax" as const,
+    path: "/",
+    ...(rem ? { maxAge: REMEMBER_MAX_AGE } : {}),
+  };
+}
+
+export async function verifySession(
+  token: string | undefined,
+): Promise<(SessionPayload & { iat: number }) | null> {
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, secret(), { algorithms: ["HS256"] });
-    const { uid, fid, role, nick } = payload as Partial<SessionPayload>;
+    const { uid, fid, role, nick, rem, iat } = payload as Partial<SessionPayload> & { iat?: number };
     if (!uid || !fid || (role !== "admin" && role !== "kid") || !nick) return null;
-    return { uid, fid, role, nick };
+    return { uid, fid, role, nick, rem: rem === true, iat: iat ?? 0 };
   } catch {
     return null;
   }

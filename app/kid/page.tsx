@@ -19,35 +19,35 @@ export default async function KidHome() {
   const gifts = myOrders.filter((o) => o.status === "preparing").length;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex h-full flex-col">
       <Celebration items={fresh} />
-      {/* 가로 태블릿: 왼쪽 잔액·알림, 오른쪽 큰 버튼 두 개 */}
-      <div className="flex flex-col gap-6 lg:grid lg:min-h-[calc(100dvh-8rem)] lg:grid-cols-[3fr_2fr] lg:items-stretch">
-        <div className="flex flex-col gap-4">
-          <section className="rounded-3xl bg-white p-6 text-center shadow-sm ring-1 ring-amber-200 lg:flex lg:flex-1 lg:flex-col lg:justify-center lg:py-12">
+      {/* 한 화면에 맞춤: 잔액 카드가 남는 높이를 채우고 버튼은 아래. 가로 태블릿은 왼쪽 잔액·알림, 오른쪽 큰 버튼 */}
+      <div className="flex min-h-0 flex-1 flex-col gap-3 lg:grid lg:grid-cols-[3fr_2fr] lg:grid-rows-[minmax(0,1fr)] lg:gap-6">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 lg:gap-4">
+          <section className="flex min-h-0 flex-1 flex-col justify-center rounded-3xl bg-white p-4 text-center shadow-sm ring-1 ring-amber-200 lg:py-12">
             <p className="text-lg text-slate-500 lg:text-2xl">내가 모은 별</p>
-            <p className="mt-2 text-6xl font-extrabold text-amber-500 lg:text-8xl">
+            <p className="mt-2 text-6xl font-extrabold text-amber-500 lg:text-8xl [@media(max-height:640px)]:text-5xl">
               <span aria-hidden>⭐ </span>
               {balance.toLocaleString("ko-KR")}
             </p>
           </section>
           {(pending > 0 || rejected > 0) && (
-            <Link href="/kid/earn" className="rounded-2xl bg-white px-4 py-3 text-center ring-1 ring-amber-200">
+            <Link href="/kid/earn" className="shrink-0 rounded-2xl bg-white px-4 py-2.5 text-center ring-1 ring-amber-200">
               {pending > 0 && <span>⏳ 확인 중인 신청 {pending}건</span>}
               {pending > 0 && rejected > 0 && <span> · </span>}
               {rejected > 0 && <span className="text-rose-700">💬 다시 확인할 신청 {rejected}건</span>}
             </Link>
           )}
           {gifts > 0 && (
-            <Link href="/kid/shop" className="rounded-2xl bg-white px-4 py-3 text-center ring-1 ring-amber-200">
+            <Link href="/kid/shop" className="shrink-0 rounded-2xl bg-white px-4 py-2.5 text-center ring-1 ring-amber-200">
               🎁 엄마·아빠가 선물 {gifts}개를 준비하고 있어요
             </Link>
           )}
         </div>
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-1 lg:grid-rows-2 lg:gap-6">
+        <div className="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-1 lg:grid-rows-2 lg:gap-6">
           <Link
             href="/kid/earn"
-            className="flex min-h-32 flex-col items-center justify-center gap-2 rounded-3xl bg-amber-400 lg:min-h-0 lg:flex-1 lg:text-3xl text-xl font-bold text-white shadow-sm"
+            className="flex h-32 flex-col items-center justify-center gap-2 rounded-3xl bg-amber-400 text-xl font-bold text-white shadow-sm lg:h-auto lg:text-3xl [@media(max-height:640px)]:h-24"
           >
             <span className="text-4xl lg:text-6xl" aria-hidden>
               🏅
@@ -56,7 +56,7 @@ export default async function KidHome() {
           </Link>
           <Link
             href="/kid/shop"
-            className="flex min-h-32 flex-col items-center justify-center gap-2 rounded-3xl bg-sky-400 lg:min-h-0 lg:flex-1 lg:text-3xl text-xl font-bold text-white shadow-sm"
+            className="flex h-32 flex-col items-center justify-center gap-2 rounded-3xl bg-sky-400 text-xl font-bold text-white shadow-sm lg:h-auto lg:text-3xl [@media(max-height:640px)]:h-24"
           >
             <span className="text-4xl lg:text-6xl" aria-hidden>
               🛍️

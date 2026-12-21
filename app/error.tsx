@@ -8,7 +8,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
   }, [error]);
 
   return (
-    <main className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-16 text-center">
+    <main className="flex min-h-0 flex-1 flex-col overflow-y-auto items-center justify-center gap-4 px-6 py-16 text-center">
       <p className="text-5xl" aria-hidden>
         😵
       </p>

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import bcrypt from "bcryptjs";
 import {
   SESSION_COOKIE,
-  SESSION_MAX_AGE,
+  cookieOptions,
   signSession,
   verifySession,
   homeFor,
@@ -26,15 +26,10 @@ export function checkPin(pin: string, hash: string) {
   return bcrypt.compare(pin, hash);
 }
 
-export async function startSession(p: SessionPayload) {
-  const token = await signSession(p);
-  (await cookies()).set(SESSION_COOKIE, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: SESSION_MAX_AGE,
-  });
+/** 로그인 쿠키를 만든다. remember=true면 자동 로그인(30일, 쓰는 동안 연장). */
+export async function startSession(p: SessionPayload, remember = false) {
+  const token = await signSession({ ...p, rem: remember });
+  (await cookies()).set(SESSION_COOKIE, token, cookieOptions(remember));
 }
 
 export async function endSession() {
