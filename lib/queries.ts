@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, count, desc, eq, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 
-const { users, earnRequests, orders } = schema;
+const { users, earnRequests, orders, authAttempts } = schema;
 
 export async function getFamilyMembers(familyId: string) {
   return db()
@@ -11,9 +11,10 @@ export async function getFamilyMembers(familyId: string) {
       nickname: users.nickname,
       role: users.role,
       balance: users.balance,
-      lockedUntil: users.lockedUntil,
+      lockedUntil: authAttempts.lockedUntil,
     })
     .from(users)
+    .leftJoin(authAttempts, eq(authAttempts.key, sql`${"login:"} || ${users.nicknameKey}`))
     .where(eq(users.familyId, familyId))
     .orderBy(asc(users.role), asc(users.createdAt));
 }

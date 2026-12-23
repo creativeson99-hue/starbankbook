@@ -4,6 +4,8 @@ import { revalidatePath } from "next/cache";
 import { and, count, eq } from "drizzle-orm";
 import { db, schema } from "@/lib/db";
 import { hashPin, requireRole } from "@/lib/auth";
+import { clearAttempts, loginKey } from "@/lib/auth/attempts";
+import type { AnyDb } from "@/lib/ledger";
 import { nicknameKey, nicknameSchema, pinSchema, type FormState } from "@/lib/validation";
 import { isUniqueViolation } from "@/lib/db/errors";
 
@@ -56,11 +58,12 @@ export async function resetPin(_prev: FormState, form: FormData): Promise<FormSt
 
   const updated = await db()
     .update(users)
-    .set({ pinHash: await hashPin(pin.data), failedAttempts: 0, lockedUntil: null })
+    .set({ pinHash: await hashPin(pin.data) })
     .where(and(eq(users.id, userId), eq(users.familyId, me.fid)))
-    .returning({ nickname: users.nickname });
+    .returning({ nickname: users.nickname, nicknameKey: users.nicknameKey });
 
   if (updated.length === 0) return { error: "가족 구성원을 찾지 못했어요." };
+  await clearAttempts(db() as unknown as AnyDb, loginKey(updated[0].nicknameKey));
   revalidatePath("/admin/family");
   return { ok: `${updated[0].nickname}의 비밀번호를 바꿨어요.` };
 }

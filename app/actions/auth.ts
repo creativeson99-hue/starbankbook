@@ -1,8 +1,9 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { eq, sql } from "drizzle-orm";
-import { timingSafeEqual } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { after } from "next/server";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { db, schema } from "@/lib/db";
 import {
   checkPin,
@@ -10,61 +11,54 @@ import {
   hashPin,
   homeFor,
   startSession,
-  LOCK_MINUTES,
-  MAX_FAILED_ATTEMPTS,
 } from "@/lib/auth";
+import {
+  LOCK_MINUTES,
+  MAX_LOGIN_ATTEMPTS,
+  MAX_SIGNUP_ATTEMPTS,
+  SIGNUP_KEY,
+  clearAttempts,
+  loginKey,
+  pruneAttempts,
+  takeAttempt,
+} from "@/lib/auth/attempts";
+import type { AnyDb } from "@/lib/ledger";
 import { nicknameKey, nicknameSchema, pinSchema, type FormState } from "@/lib/validation";
 import { isUniqueViolation } from "@/lib/db/errors";
 import { insertStarterProducts, insertStarterRules } from "@/lib/starter";
 
 const { users, families } = schema;
 
-// 없는 닉네임일 때도 비슷한 시간이 걸리게 해서 닉네임 존재 여부가 드러나지 않게 한다.
-let dummyHash: Promise<string> | null = null;
-const getDummyHash = () => (dummyHash ??= hashPin("0000"));
+const run = () => db() as unknown as AnyDb;
+
+// 없는 닉네임도 비밀번호 비교를 똑같이 해서 응답 시간으로 구분되지 않게 한다(아무도 모르는 임의 값의 해시).
+const DUMMY_HASH = "$2b$10$HupHaiLCphealwc/z5EjTOZtXwMSDAX4C2UHR50zp0gx5FJ6ZgwJ6";
+
+const lockedMessage = (mins: number) => `여러 번 틀려서 잠겼어요. ${mins}분 뒤에 다시 해 주세요.`;
 
 export async function login(_prev: FormState, form: FormData): Promise<FormState> {
   const nick = nicknameSchema.safeParse(form.get("nickname") ?? "");
   const pin = pinSchema.safeParse(form.get("pin") ?? "");
   if (!nick.success || !pin.success) return { error: "닉네임과 숫자 4자리를 확인해 주세요." };
 
-  const [user] = await db()
-    .select()
-    .from(users)
-    .where(eq(users.nicknameKey, nicknameKey(nick.data)))
-    .limit(1);
+  const key = nicknameKey(nick.data);
+  after(() => pruneAttempts(run()));
 
-  if (!user) {
-    await checkPin(pin.data, await getDummyHash());
-    return { error: "닉네임 또는 비밀번호가 맞지 않아요." };
-  }
+  // 확인하기 전에 횟수부터 센다. 닉네임이 있든 없든 여기부터 문구까지 똑같다.
+  const attempt = await takeAttempt(run(), loginKey(key), MAX_LOGIN_ATTEMPTS);
+  if (!attempt.allowed) return { error: lockedMessage(attempt.minutesLeft) };
 
-  if (user.lockedUntil && user.lockedUntil > new Date()) {
-    const mins = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60000);
-    return { error: `여러 번 틀려서 잠겼어요. ${mins}분 뒤에 다시 해 주세요.` };
-  }
-
-  if (!(await checkPin(pin.data, user.pinHash))) {
-    const attempts = user.failedAttempts + 1;
-    const lock = attempts >= MAX_FAILED_ATTEMPTS;
-    await db()
-      .update(users)
-      .set({
-        failedAttempts: lock ? 0 : attempts,
-        lockedUntil: lock ? sql`now() + make_interval(mins => ${LOCK_MINUTES})` : null,
-      })
-      .where(eq(users.id, user.id));
+  const [user] = await db().select().from(users).where(eq(users.nicknameKey, key)).limit(1);
+  const pinOk = await checkPin(pin.data, user?.pinHash ?? DUMMY_HASH);
+  if (!user || !pinOk) {
     return {
-      error: lock
+      error: attempt.last
         ? `여러 번 틀려서 ${LOCK_MINUTES}분 동안 잠겼어요.`
-        : `닉네임 또는 비밀번호가 맞지 않아요. (${attempts}/${MAX_FAILED_ATTEMPTS})`,
+        : `닉네임 또는 비밀번호가 맞지 않아요. (${attempt.count}/${MAX_LOGIN_ATTEMPTS})`,
     };
   }
 
-  if (user.failedAttempts > 0 || user.lockedUntil) {
-    await db().update(users).set({ failedAttempts: 0, lockedUntil: null }).where(eq(users.id, user.id));
-  }
-
+  await clearAttempts(run(), loginKey(key));
   const remember = form.get("remember") === "on";
   await startSession({ uid: user.id, fid: user.familyId, role: user.role, nick: user.nickname }, remember);
   redirect(homeFor(user.role));
@@ -73,14 +67,17 @@ export async function login(_prev: FormState, form: FormData): Promise<FormState
 function signupCodeMatches(input: string) {
   const expected = process.env.SIGNUP_CODE;
   if (!expected) return false;
-  const a = Buffer.from(input);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
+  // 길이가 달라도 같은 시간이 걸리도록 해시끼리 비교한다.
+  const a = createHash("sha256").update(input).digest();
+  const b = createHash("sha256").update(expected).digest();
+  return timingSafeEqual(a, b);
 }
 
 export async function signup(_prev: FormState, form: FormData): Promise<FormState> {
-  if (!signupCodeMatches(String(form.get("code") ?? "")))
-    return { error: "가입 코드가 맞지 않아요." };
+  const attempt = await takeAttempt(run(), SIGNUP_KEY, MAX_SIGNUP_ATTEMPTS);
+  if (!attempt.allowed) return { error: lockedMessage(attempt.minutesLeft) };
+  if (!signupCodeMatches(String(form.get("code") ?? ""))) return { error: "가입 코드가 맞지 않아요." };
+  await clearAttempts(run(), SIGNUP_KEY);
 
   const nick = nicknameSchema.safeParse(form.get("nickname") ?? "");
   if (!nick.success) return { error: nick.error.issues[0].message };

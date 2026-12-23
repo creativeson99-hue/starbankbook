@@ -15,8 +15,6 @@ import {
 export type { SessionPayload };
 export { homeFor };
 
-export const MAX_FAILED_ATTEMPTS = 5;
-export const LOCK_MINUTES = 10;
 
 export function hashPin(pin: string) {
   return bcrypt.hash(pin, 10);
