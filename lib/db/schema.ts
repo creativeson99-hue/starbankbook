@@ -38,6 +38,7 @@ export const users = pgTable(
     pinHash: text("pin_hash").notNull(),
     role: roleEnum("role").notNull(),
     balance: integer("balance").notNull().default(0),
+    // 예전 잠금 방식의 열. 지금은 auth_attempts가 대신한다(이전 배포와 함께 돌아가도록 남겨 둠).
     failedAttempts: integer("failed_attempts").notNull().default(0),
     lockedUntil: timestamp("locked_until", { withTimezone: true }),
     // 아이가 축하 화면으로 본 마지막 적립 시각(DB 값 그대로, 마이크로초). 기기와 상관없이 한 번만 축하한다.
@@ -156,6 +157,18 @@ export const starTransactions = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("tx_kid_created_idx").on(t.kidId, t.createdAt)],
+);
+
+// 로그인·가입 코드 시도 횟수. 없는 닉네임도 똑같이 세므로 users와 연결하지 않는다.
+export const authAttempts = pgTable(
+  "auth_attempts",
+  {
+    key: text("key").primaryKey(),
+    count: integer("count").notNull().default(1),
+    lockedUntil: timestamp("locked_until", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("auth_attempts_updated_idx").on(t.updatedAt)],
 );
 
 export type User = typeof users.$inferSelect;

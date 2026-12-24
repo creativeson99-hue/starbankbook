@@ -105,7 +105,7 @@ npm run dev                  # http://localhost:3000
 | --- | --- |
 | `npm run dev` | 개발 서버 |
 | `npm run build` / `npm start` | 운영 빌드 / 실행 |
-| `npm test` | 원장 테스트 20개 + 축하 테스트 4개 (DB 연결 없이 PGlite로 실행, 마이그레이션 전체를 먼저 적용) |
+| `npm test` | 원장 테스트 20개 + 축하 테스트 4개 + 시도 제한 테스트 5개 (DB 연결 없이 PGlite로 실행, 마이그레이션 전체를 먼저 적용) |
 | `npm run lint` / `npm run typecheck` | 코드 검사 / 타입 검사 |
 | `npm run db:generate` | 스키마(`lib/db/schema.ts`) 변경으로 마이그레이션 SQL 만들기 |
 | `npm run db:migrate` | 마이그레이션을 DB에 적용 |
@@ -127,6 +127,7 @@ npm run dev                  # http://localhost:3000
 | `0000_init.sql` | 테이블 7개, 제약·인덱스 | 2026-12-20 |
 | `0001_product_deleted_at.sql` | `products.deleted_at` (상품 삭제) | 2026-12-20 |
 | `0002_celebrated_until.sql` | `users.celebrated_until` (축하 한 번만) | 2026-12-21 |
+| `0003_auth_attempts.sql` | `auth_attempts` 테이블 (로그인·가입 코드 시도 제한) | 병합 직전 |
 
 적용 기록은 운영 DB의 `drizzle.__drizzle_migrations`에 남아 있어서 `npm run db:migrate`를 다시 실행해도 같은 파일을 두 번 적용하지 않습니다.
 
@@ -135,12 +136,13 @@ npm run dev                  # http://localhost:3000
 | 테이블 | 내용 |
 | --- | --- |
 | `families` | 가족. 모든 데이터는 가족 단위로 나뉨 |
-| `users` | 부모(`admin`)와 아이(`kid`). 닉네임 전체 중복 불가, 별 잔액(`balance ≥ 0`), 로그인 실패 횟수·잠금, 축하 화면을 본 마지막 적립 시각 |
+| `users` | 부모(`admin`)와 아이(`kid`). 닉네임 전체 중복 불가, 별 잔액(`balance ≥ 0`), 축하 화면을 본 마지막 적립 시각 |
 | `reward_rules` | 적립 규칙 (이름, 장소, 별 개수, 사용 여부) |
 | `earn_requests` | 아이의 적립 신청 (대기·승인·거절, 신청 당시 이름·별 개수 snapshot) |
 | `products` | 상점 상품 (이름, 가격, 아이콘, 설명, 수량, 판매 여부, 삭제 시점) |
 | `orders` | 구매 (선물 준비 중·전달 완료·거절, 구매 당시 이름·가격 snapshot). 아이가 취소한 주문은 거절 상태 + 처리한 사람이 아이 자신 |
 | `star_transactions` | 통장 원장. 적립·사용·환불·조정 한 줄씩, 거래 후 잔액. 추가만 하고 고치거나 지우지 않음 |
+| `auth_attempts` | 로그인·가입 코드 시도 횟수와 잠금. 하루 지난 기록은 지움 |
 
 ### 별 원장 규칙 (`lib/ledger.ts`)
 
@@ -190,7 +192,8 @@ public/                      PWA 아이콘 (192·512·maskable)
 
 ## 보안과 개인정보
 
-- 비밀번호는 bcrypt 해시로만 저장합니다. 같은 닉네임으로 5번 틀리면 10분간 잠깁니다. 없는 닉네임도 같은 시간이 걸려 닉네임 존재 여부가 드러나지 않습니다.
+- 비밀번호는 bcrypt 해시로만 저장합니다. 같은 닉네임으로 5번 틀리면 10분간 잠깁니다. 없는 닉네임도 똑같이 세고 문구와 비밀번호 비교도 같아서, 로그인 화면으로는 닉네임이 있는지 알 수 없습니다.
+- 시도 횟수는 비밀번호를 확인하기 전에 DB에서 한 번에 셉니다(`lib/auth/attempts.ts`). 동시에 여러 번 보내도 잠금을 피할 수 없습니다. 가입 코드도 서비스 전체에서 10번 틀리면 10분간 막힙니다.
 - 세션은 서명된 httpOnly·SameSite 쿠키입니다. 자동 로그인은 30일(발급 하루 뒤부터 방문할 때마다 `proxy.ts`가 새로 발급해 연장), 아니면 기한 없는 쿠키(브라우저를 닫으면 삭제) + 토큰 12시간입니다.
 - `proxy.ts`는 화면 분기만 합니다. 실제 권한은 모든 페이지와 서버 액션에서 `requireRole`로 다시 확인합니다.
 - 모든 조회와 변경은 로그인한 사람의 가족 id로 범위를 제한합니다. 다른 가족의 데이터는 읽거나 바꿀 수 없습니다.
@@ -213,6 +216,8 @@ public/                      PWA 아이콘 (192·512·maskable)
 | [#9](https://github.com/creativeson99-hue/rewardstar/pull/9) | 2026-12-21 | 아이가 선물 준비 중인 주문 취소 |
 | [#10](https://github.com/creativeson99-hue/rewardstar/pull/10) | 2026-12-21 | README 현행화 |
 | [#11](https://github.com/creativeson99-hue/rewardstar/pull/11) | 2026-12-21 | 화면 스크롤 정리(틀 고정·목록만 스크롤), 로그인 닉네임 유지·이동 키, 자동 로그인 |
+| [#12](https://github.com/creativeson99-hue/rewardstar/pull/12) | 2026-12-22 | 사용법 문서(자녀용·부모용) |
+| [#13](https://github.com/creativeson99-hue/rewardstar/pull/13) | 2026-12-23 | 로그인·가입 코드 시도 제한 강화 |
 
 ## 앞으로 할 수 있는 것
 
