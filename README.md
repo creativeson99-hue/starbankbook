@@ -81,8 +81,8 @@
 필요한 것: Node.js 22 이상, Neon 프로젝트(또는 다른 Postgres).
 
 ```bash
-git clone https://github.com/creativeson99-hue/rewardstar.git
-cd rewardstar
+git clone https://github.com/creativeson99-hue/starbankbook.git
+cd starbankbook
 npm install
 cp .env.example .env.local   # 값 채우기 (아래 표)
 npm run db:migrate           # 테이블 만들기
@@ -127,7 +127,7 @@ npm run dev                  # http://localhost:3000
 | `0000_init.sql` | 테이블 7개, 제약·인덱스 | 2026-12-20 |
 | `0001_product_deleted_at.sql` | `products.deleted_at` (상품 삭제) | 2026-12-20 |
 | `0002_celebrated_until.sql` | `users.celebrated_until` (축하 한 번만) | 2026-12-21 |
-| `0003_auth_attempts.sql` | `auth_attempts` 테이블 (로그인·가입 코드 시도 제한) | 병합 직전 |
+| `0003_auth_attempts.sql` | `auth_attempts` 테이블 (로그인·가입 코드 시도 제한) | 2026-12-24 |
 
 적용 기록은 운영 DB의 `drizzle.__drizzle_migrations`에 남아 있어서 `npm run db:migrate`를 다시 실행해도 같은 파일을 두 번 적용하지 않습니다.
 
@@ -203,21 +203,21 @@ public/                      PWA 아이콘 (192·512·maskable)
 
 ## 변경 이력
 
-| PR | 날짜 | 내용 |
+| 번호 | 날짜 | 내용 |
 | --- | --- | --- |
-| [#1](https://github.com/creativeson99-hue/rewardstar/pull/1) | 2026-12-20 | 1주차: 프로젝트 세팅, DB 스키마, 가입·로그인, 역할별 접근 제어, 가족 관리 |
-| [#2](https://github.com/creativeson99-hue/rewardstar/pull/2) | 2026-12-20 | 2주차: 적립 규칙·상점 상품 관리, 예시 데이터, 아이 화면 목록 |
-| [#3](https://github.com/creativeson99-hue/rewardstar/pull/3) | 2026-12-20 | 3주차: 적립 신청·승인·거절, 바로 적립·조정, 원장, 통장 내역, 축하 화면 |
-| [#4](https://github.com/creativeson99-hue/rewardstar/pull/4) | 2026-12-20 | 4주차: 상점 구매, 전달 완료, 거절·환불 |
-| [#5](https://github.com/creativeson99-hue/rewardstar/pull/5) | 2026-12-20 | 5주차: 홈 화면에 추가("별 통장"), 메뉴·배지·로딩·오류 화면, README |
-| [#6](https://github.com/creativeson99-hue/rewardstar/pull/6) | 2026-12-20 | 상점 상품 삭제 |
-| [#7](https://github.com/creativeson99-hue/rewardstar/pull/7) | 2026-12-20 | 가로 태블릿 최적화, 관리자 홈에서 바로 별 주기 |
-| [#8](https://github.com/creativeson99-hue/rewardstar/pull/8) | 2026-12-21 | 축하 화면: 새로 받은 별은 모든 기기 통틀어 한 번만 |
-| [#9](https://github.com/creativeson99-hue/rewardstar/pull/9) | 2026-12-21 | 아이가 선물 준비 중인 주문 취소 |
-| [#10](https://github.com/creativeson99-hue/rewardstar/pull/10) | 2026-12-21 | README 현행화 |
-| [#11](https://github.com/creativeson99-hue/rewardstar/pull/11) | 2026-12-21 | 화면 스크롤 정리(틀 고정·목록만 스크롤), 로그인 닉네임 유지·이동 키, 자동 로그인 |
-| [#12](https://github.com/creativeson99-hue/rewardstar/pull/12) | 2026-12-22 | 사용법 문서(자녀용·부모용) |
-| [#13](https://github.com/creativeson99-hue/rewardstar/pull/13) | 2026-12-23 | 로그인·가입 코드 시도 제한 강화 |
+| 1 | 2026-12-20 | 1주차: 프로젝트 세팅, DB 스키마, 가입·로그인, 역할별 접근 제어, 가족 관리 |
+| 2 | 2026-12-20 | 2주차: 적립 규칙·상점 상품 관리, 예시 데이터, 아이 화면 목록 |
+| 3 | 2026-12-20 | 3주차: 적립 신청·승인·거절, 바로 적립·조정, 원장, 통장 내역, 축하 화면 |
+| 4 | 2026-12-20 | 4주차: 상점 구매, 전달 완료, 거절·환불 |
+| 5 | 2026-12-20 | 5주차: 홈 화면에 추가("별 통장"), 메뉴·배지·로딩·오류 화면, README |
+| 6 | 2026-12-20 | 상점 상품 삭제 |
+| 7 | 2026-12-20 | 가로 태블릿 최적화, 관리자 홈에서 바로 별 주기 |
+| 8 | 2026-12-21 | 축하 화면: 새로 받은 별은 모든 기기 통틀어 한 번만 |
+| 9 | 2026-12-21 | 아이가 선물 준비 중인 주문 취소 |
+| 10 | 2026-12-21 | README 현행화 |
+| 11 | 2026-12-21 | 화면 스크롤 정리(틀 고정·목록만 스크롤), 로그인 닉네임 유지·이동 키, 자동 로그인 |
+| 12 | 2026-12-22 | 사용법 문서(자녀용·부모용) |
+| 13 | 2026-12-23 | 로그인·가입 코드 시도 제한 강화 |
 
 ## 앞으로 할 수 있는 것
 
@@ -231,4 +231,3 @@ public/                      PWA 아이콘 (192·512·maskable)
 
 - 사용법: [자녀용](docs/사용법-자녀용.md) · [부모용](docs/사용법-부모용.md)
 - 제품 요구사항: 리워드 통장 PRD (Claude Docs)
-- 변경 내용 자세히: [Pull requests](https://github.com/creativeson99-hue/rewardstar/pulls?q=is%3Apr)
